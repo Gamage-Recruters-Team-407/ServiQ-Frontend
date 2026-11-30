@@ -12,6 +12,9 @@ export default function HomePage() {
         </Link>
 
         <nav className={styles.navLinks}>
+          <Link href="/categories" className={styles.navLink}>
+            Categories
+          </Link>
           <Link href="/services" className={styles.navLink}>
             Services
           </Link>
