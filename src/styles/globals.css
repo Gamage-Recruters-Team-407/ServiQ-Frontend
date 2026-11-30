@@ -1,9 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+@config "../../tailwind.config.js";
 @import "tailwindcss";
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
 :root {
   /* Color Palette */
@@ -61,6 +58,7 @@
   --transition-smooth: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+@layer base {
 /* Reset and Global Styles */
 * {
   box-sizing: border-box;
@@ -113,7 +111,9 @@ input, select, textarea {
   font-family: inherit;
   color: inherit;
 }
+}
 
+@layer components {
 /* Layout Utilities */
 .container {
   width: 100%;
@@ -420,4 +420,5 @@ input, select, textarea {
 
 .pulse-glow {
   animation: pulseGlow 3s infinite;
+}
 }
