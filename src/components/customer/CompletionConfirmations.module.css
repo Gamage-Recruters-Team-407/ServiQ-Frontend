@@ -1,0 +1,227 @@
+.page {
+  min-height: calc(100vh - 72px);
+  margin: -2rem;
+  padding: 1.75rem;
+  background: #f8f6fc;
+  color: #252e40;
+  font-family: Arial, sans-serif;
+}
+
+.page * {
+  box-sizing: border-box;
+}
+
+.header,
+.sectionHeader,
+.cardHeading,
+.cardActions,
+.confirmedCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header {
+  align-items: flex-start;
+  margin-bottom: 1.4rem;
+}
+
+.header > div > p {
+  margin: 0;
+  color: #a64b0b;
+  font-size: 0.75rem;
+}
+
+.header h1 {
+  margin: 0.35rem 0;
+  font-size: 1.7rem;
+}
+
+.header span,
+.sectionHeader p,
+.card p {
+  color: #756d6a;
+  font-size: 0.78rem;
+}
+
+.header a,
+.cardActions a {
+  color: #a64b0b;
+  font-size: 0.76rem;
+}
+
+.section {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+  padding: 1.1rem;
+  border: 1px solid #eee8e2;
+  border-radius: 12px;
+  background: white;
+}
+
+.sectionHeader {
+  margin-bottom: 0.35rem;
+}
+
+.sectionHeader h2,
+.card h3,
+.confirmedCard h3 {
+  margin: 0;
+  color: #252e40;
+  font-size: 1rem;
+}
+
+.sectionHeader p {
+  margin: 0.25rem 0 0;
+}
+
+.sectionHeader > span {
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: #fff0dd;
+  color: #9e4b10;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.card,
+.confirmedCard {
+  padding: 0.9rem;
+  border: 1px solid #eee8e2;
+  border-radius: 9px;
+}
+
+.cardHeading {
+  align-items: flex-start;
+}
+
+.card h3 {
+  font-size: 0.9rem;
+}
+
+.card p,
+.confirmedCard p {
+  margin: 0.25rem 0 0;
+}
+
+.pending,
+.confirmedCard > span {
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: #fff0dd;
+  color: #9e4b10;
+  font-size: 0.67rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.confirmedCard > span {
+  background: #e8f7ef;
+  color: #26734b;
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 0.9rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid #f0ebe8;
+}
+
+.card dl div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.card dt {
+  color: #817772;
+  font-size: 0.67rem;
+}
+
+.card dd {
+  margin: 0;
+  color: #333a49;
+  font-size: 0.75rem;
+}
+
+.note {
+  padding: 0.65rem;
+  border-radius: 6px;
+  background: #f7f6fc;
+  white-space: pre-wrap;
+}
+
+.cardActions {
+  justify-content: flex-end;
+  margin-top: 0.85rem;
+}
+
+.cardActions button {
+  min-height: 2.3rem;
+  padding: 0.55rem 0.8rem;
+  border: 0;
+  border-radius: 7px;
+  background: #f27618;
+  color: white;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cardActions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.confirmedCard {
+  align-items: center;
+}
+
+.empty {
+  padding: 1rem;
+  color: #756d6a;
+  font-size: 0.8rem;
+}
+
+.error,
+.success {
+  padding: 0.7rem 0.85rem;
+  border-radius: 7px;
+  font-size: 0.78rem;
+}
+
+.error {
+  background: #fff2f0;
+  color: #9f3025;
+}
+
+.success {
+  background: #e8f7ef;
+  color: #26734b;
+}
+
+@media (max-width: 600px) {
+  .page {
+    margin: -1rem;
+    padding: 1rem;
+  }
+
+  .header,
+  .cardHeading,
+  .confirmedCard {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .card dl {
+    grid-template-columns: 1fr;
+  }
+
+  .cardActions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+}

@@ -21,5 +21,13 @@ export const bookingService = {
     apiClient(`/bookings/${id}/complete`, {
       method: "POST",
       body: { notes }
-    })
+    }),
+  getServiceProgress: () => apiClient("/service-progress"),
+  updateServiceProgress: (id, status, note = "") =>
+    apiClient(`/service-progress/${id}`, {
+      method: "PATCH",
+      body: { status, note }
+    }),
+  confirmServiceCompletion: (id) =>
+    apiClient(`/service-progress/${id}/confirm`, { method: "POST" })
 };

@@ -96,6 +96,7 @@ const PORTAL_SIDEBAR_DATA = {
       { href: "/provider/services", label: "My Services", icon: Wrench },
       { href: "/provider/availability", label: "Availability", icon: Clock },
       { href: "/provider/bookings", label: "Bookings", icon: CalendarCheck },
+      { href: "/provider/progress", label: "Service Progress", icon: Clock },
       { href: "/provider/messages", label: "Messages", icon: MessageSquare },
       { href: "/provider/earnings", label: "Earnings", icon: TrendingUp },
       { href: "/provider/payouts", label: "Payouts", icon: Wallet },
