@@ -3,18 +3,26 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Bell } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useOptionalNotifications } from "@/context/NotificationContext";
 import { USER_ROLES } from "@/utils/constants";
 import LogoutButton from "@/components/auth/LogoutButton";
-import { Bell } from "lucide-react";
 
 export default function Navbar({ variant = "admin" }) {
   const pathname = usePathname();
   const { user, role } = useAuth();
-  const notificationContext = useOptionalNotifications();
-  const unreadCount = notificationContext?.unreadCount || 0;
-  const setIsOpen = notificationContext?.setIsOpen;
+  const notifications = useOptionalNotifications();
+  const unreadCount = notifications?.unreadCount || 0;
+  const setIsOpen = notifications?.setIsOpen;
+
+  const getDashboardLink = () => {
+    const activeRole = role || user?.role;
+    if (activeRole === USER_ROLES.ADMIN) return "/admin/analytics";
+    if (activeRole === USER_ROLES.PROVIDER) return "/provider/dashboard";
+    if (activeRole === USER_ROLES.CUSTOMER) return "/customer/dashboard";
+    return "/";
+  };
 
   const getBreadcrumb = () => {
     const segments = pathname.split("/").filter(Boolean);
@@ -64,12 +72,6 @@ export default function Navbar({ variant = "admin" }) {
   };
 
   const info = getBreadcrumb();
-  const getDashboardLink = () => {
-    if (role === USER_ROLES.ADMIN) return "/admin/analytics";
-    if (role === USER_ROLES.PROVIDER) return "/provider/dashboard";
-    if (role === USER_ROLES.CUSTOMER) return "/customer/dashboard";
-    return "/";
-  };
 
   return (
     <header className="sticky top-0 z-30 h-16 bg-[#FFFFFF] border-b border-[#E2E8F0] px-5 sm:px-8 flex items-center justify-between shrink-0">
@@ -89,7 +91,7 @@ export default function Navbar({ variant = "admin" }) {
       <div className="flex items-center gap-3 shrink-0">
         <button
           type="button"
-          onClick={() => setIsOpen?.(true)}
+          onClick={() => setIsOpen?.((previous) => !previous)}
           aria-label="Notifications"
           className="relative w-9 h-9 rounded-xl bg-[#FFFFFF] hover:bg-[#FFF7ED] border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:text-[#F97316] transition-colors cursor-pointer"
         >
@@ -111,7 +113,7 @@ export default function Navbar({ variant = "admin" }) {
                 borderRadius: "var(--radius-md)",
                 background: "var(--bg-tertiary)",
                 fontSize: "0.85rem",
-                color: "#fff"
+                color: "#fff",
               }}
             >
               <div
@@ -125,12 +127,12 @@ export default function Navbar({ variant = "admin" }) {
                   alignItems: "center",
                   justifyContent: "center",
                   fontSize: "0.75rem",
-                  fontWeight: 700
+                  fontWeight: 700,
                 }}
               >
-                {user.first_name?.[0] || "U"}
+                {user.first_name?.[0] || info.initials?.[0] || "U"}
               </div>
-              <span>{user.first_name}</span>
+              <span>{user.first_name || "User"}</span>
             </Link>
             <LogoutButton variant="navbar" />
           </div>
@@ -144,7 +146,7 @@ export default function Navbar({ variant = "admin" }) {
             </Link>
           </div>
         )}
-        </div>
+      </div>
     </header>
   );
 }
