@@ -1,0 +1,927 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Search,
+  Eye,
+  X,
+  Star,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  FileText,
+  ArrowLeft
+} from "lucide-react";
+import StatCard from "@/components/admin/StatCard";
+import ChangeStatusModal from "@/components/admin/ChangeStatusModal";
+import { adminService } from "@/services/adminService";
+
+const VERIFICATION_BADGE = {
+  Pending: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#F97316]" },
+  "Under Review": { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#F97316]" },
+  Verified: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
+  Rejected: { pill: "bg-[#FEE2E2] text-[#DC2626]", dot: "bg-[#DC2626]" }
+};
+
+const STATUS_BADGE = {
+  Active: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
+  Pending: { pill: "bg-[#FFEDD5] text-[#EA580C]", dot: "bg-[#F97316]" },
+  Inactive: { pill: "bg-[#F1F5F9] text-[#64748B]", dot: "bg-[#64748B]" },
+  Restricted: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#B45309]" },
+  Suspended: { pill: "bg-[#FEE2E2] text-[#DC2626]", dot: "bg-[#DC2626]" }
+};
+
+function getInitials(firstName = "", lastName = "") {
+  return `${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase() || "PR";
+}
+
+export default function ManageProvidersSection({ onToast }) {
+  const [providers, setProviders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [subTab, setSubTab] = useState("All");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
+
+  const [viewingProvider, setViewingProvider] = useState(null);
+  const [statusModalProvider, setStatusModalProvider] = useState(null);
+  const [submittingStatus, setSubmittingStatus] = useState(false);
+
+  const [queueSearch, setQueueSearch] = useState("");
+  const [queueTypeFilter, setQueueTypeFilter] = useState("All");
+  const [queueSort, setQueueSort] = useState("oldest");
+  const [selectedQueueId, setSelectedQueueId] = useState(null);
+  const [docDecisions, setDocDecisions] = useState({});
+  const [checklist, setChecklist] = useState({
+    identity: false,
+    qualification: false,
+    contact: false
+  });
+  const [internalNote, setInternalNote] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProviders() {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await adminService.getUsers({ role: "Service Provider", limit: 100 });
+        if (!active || !Array.isArray(res?.data)) return;
+        const mapped = res.data.map((u, idx) => ({
+          id: u._id || u.id,
+          userId: u._id || u.id,
+          code: `PR-${201 + idx}`,
+          initials: getInitials(u.first_name, u.last_name),
+          name: u.full_name || `${u.first_name || ""} ${u.last_name || ""}`.trim(),
+          city: u.city || "Sri Lanka",
+          type: u.provider_type || "Individual",
+          category: u.category || "General",
+          rating: u.rating_average ?? 0,
+          bookings: u.bookings_count ?? 0,
+          verification: u.verification_status || "Pending",
+          status: u.account_status || "Pending",
+          waitingDays: 0,
+          appliedLabel: "pending review",
+          experience: "—",
+          email: u.email,
+          phone: u.phone_number || "—",
+          skills: [],
+          bio: "",
+          documents: []
+        }));
+        setProviders(mapped);
+      } catch (err) {
+        if (active) {
+          setError(err.message || "Failed to load providers.");
+          setProviders([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadProviders();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const counts = useMemo(() => {
+    return {
+      All: providers.length,
+      Individual: providers.filter((p) => p.type === "Individual").length,
+      Business: providers.filter((p) => p.type === "Business").length,
+      "Pending verification": providers.filter(
+        (p) => p.verification === "Pending" || p.verification === "Under Review"
+      ).length
+    };
+  }, [providers]);
+
+  const categories = useMemo(() => {
+    const set = new Set(providers.map((p) => p.category).filter(Boolean));
+    return ["All", ...Array.from(set)];
+  }, [providers]);
+
+  const filteredProviders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return providers.filter((p) => {
+      if (subTab === "Individual" && p.type !== "Individual") return false;
+      if (subTab === "Business" && p.type !== "Business") return false;
+      if (statusFilter !== "All" && p.status !== statusFilter) return false;
+      if (categoryFilter !== "All" && p.category !== categoryFilter) return false;
+      if (q) {
+        const match =
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.city.toLowerCase().includes(q) ||
+          p.code.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [providers, subTab, search, statusFilter, categoryFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProviders.length / pageSize));
+  const paginatedProviders = filteredProviders.slice((page - 1) * pageSize, page * pageSize);
+
+  const pendingQueue = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    return providers
+      .filter((p) => p.verification === "Pending" || p.verification === "Under Review")
+      .filter((p) => (queueTypeFilter === "All" ? true : p.type === queueTypeFilter))
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.city.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) =>
+        queueSort === "oldest" ? b.waitingDays - a.waitingDays : a.waitingDays - b.waitingDays
+      );
+  }, [providers, queueSearch, queueTypeFilter, queueSort]);
+
+  const selectedPending =
+    pendingQueue.find((p) => p.id === selectedQueueId) || pendingQueue[0] || null;
+
+  const handleSelectQueueProvider = (prov) => {
+    setSelectedQueueId(prov.id);
+    setDocDecisions({});
+    setChecklist({ identity: false, qualification: false, contact: false });
+    setInternalNote("");
+  };
+
+  const handleSetDocState = (docId, state) => {
+    setDocDecisions((prev) => ({ ...prev, [docId]: state }));
+  };
+
+  const allDocsMarkedValid = selectedPending
+    ? selectedPending.documents.every(
+        (d) => (docDecisions[d.id] ?? d.state) === "valid"
+      )
+    : false;
+  const allChecksTicked = checklist.identity && checklist.qualification && checklist.contact;
+  const canApprove = Boolean(selectedPending && allDocsMarkedValid && allChecksTicked);
+
+  const handleVerificationDecision = async (decision) => {
+    if (!selectedPending) return;
+    const reasonText =
+      internalNote.trim() ||
+      (decision === "Verified"
+        ? "All verification documents and checklist items approved"
+        : decision === "Rejected"
+        ? "Verification requirements not met"
+        : "Additional verification information requested");
+
+    setSubmittingReview(true);
+    try {
+      await adminService.reviewProviderVerification(
+        selectedPending.id,
+        decision,
+        reasonText
+      );
+
+      setProviders((prev) =>
+        prev.map((p) => {
+          if (p.id !== selectedPending.id) return p;
+          if (decision === "Verified") {
+            return { ...p, verification: "Verified", status: "Active" };
+          }
+          if (decision === "Rejected") {
+            return { ...p, verification: "Rejected", status: "Restricted" };
+          }
+          return { ...p, verification: "Under Review" };
+        })
+      );
+
+      onToast(
+        decision === "Verified"
+          ? `${selectedPending.name} verified and activated.`
+          : decision === "Rejected"
+          ? `${selectedPending.name} verification rejected.`
+          : `Requested more info from ${selectedPending.name}.`
+      );
+      setDocDecisions({});
+      setChecklist({ identity: false, qualification: false, contact: false });
+      setInternalNote("");
+    } catch (err) {
+      onToast(err.message || "Failed to submit verification decision.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const handleConfirmProviderStatus = async ({ userId, status, reason }) => {
+    setSubmittingStatus(true);
+    try {
+      await adminService.updateUserStatus(userId, status, reason);
+      setProviders((prev) =>
+        prev.map((p) => (p.userId === userId || p.id === userId ? { ...p, status } : p))
+      );
+      setStatusModalProvider(null);
+      onToast(`Provider status updated to ${status}.`);
+    } catch (err) {
+      onToast(err.message || "Failed to update provider status.");
+    } finally {
+      setSubmittingStatus(false);
+    }
+  };
+
+  const approvedCount = providers.filter((p) => p.verification === "Verified").length;
+  const rejectedCount = providers.filter((p) => p.verification === "Rejected").length;
+
+  if (subTab === "Pending verification") {
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <button
+              type="button"
+              onClick={() => setSubTab("All")}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F97316] hover:text-[#EA580C] cursor-pointer mb-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Manage Providers
+            </button>
+            <h2 className="text-xl font-bold text-[#0F172A]">
+              Pending <span className="text-[#F97316]">Verification</span>
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Review newly registered providers before they can appear in the marketplace.
+            </p>
+          </div>
+
+          <select
+            aria-label="Sort verification queue"
+            value={queueSort}
+            onChange={(e) => setQueueSort(e.target.value)}
+            className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+          >
+            <option value="oldest">Oldest first</option>
+            <option value="newest">Newest first</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            title="Awaiting review"
+            value={counts["Pending verification"]}
+            change="In the queue now"
+            changeTone="neutral"
+            icon={Clock}
+          />
+          <StatCard
+            title="Total providers"
+            value={providers.length}
+            change="Registered accounts"
+            changeTone="neutral"
+            icon={Clock}
+          />
+          <StatCard
+            title="Approved"
+            value={approvedCount}
+            change="Providers verified"
+            icon={CheckCircle2}
+          />
+          <StatCard
+            title="Rejected"
+            value={rejectedCount}
+            change="Did not pass review"
+            changeTone="danger"
+            icon={AlertTriangle}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-4 bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#0F172A]">Verification queue</h3>
+              <span className="px-2 py-0.5 rounded-full bg-[#FFEDD5] text-[#EA580C] text-[11px] font-semibold">
+                {pendingQueue.length} pending
+              </span>
+            </div>
+
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder="Search provider..."
+                className="w-full rounded-xl border border-[#E2E8F0] pl-8 pr-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316]"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {["All", "Individual", "Business"].map((typeKey) => (
+                <button
+                  key={typeKey}
+                  type="button"
+                  onClick={() => setQueueTypeFilter(typeKey)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    queueTypeFilter === typeKey
+                      ? "bg-[#F97316] text-white"
+                      : "bg-[#FFF7ED] text-[#64748B] hover:text-[#0F172A]"
+                  }`}
+                >
+                  {typeKey}
+                </button>
+              ))}
+            </div>
+
+            <div className="divide-y divide-[#E2E8F0] -mx-1">
+              {pendingQueue.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#64748B]">
+                  No providers awaiting verification.
+                </p>
+              ) : (
+                pendingQueue.map((prov) => {
+                  const isSelected = selectedPending?.id === prov.id;
+                  return (
+                    <button
+                      key={prov.id}
+                      type="button"
+                      onClick={() => handleSelectQueueProvider(prov)}
+                      className={`w-full text-left px-3 py-3 rounded-xl flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        isSelected ? "bg-[#FFF7ED]" : "hover:bg-[#FFF7ED]/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-8 h-8 rounded-full bg-[#FFEDD5] text-[#EA580C] text-xs font-bold flex items-center justify-center shrink-0">
+                          {prov.initials}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#0F172A] truncate">
+                            {prov.name}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] truncate">
+                            {prov.category} · {prov.type} · {prov.city}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#B45309] shrink-0">
+                        {prov.waitingDays}d waiting
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-8 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+            {!selectedPending ? (
+              <p className="py-16 text-center text-sm text-[#64748B]">
+                Select a provider from the queue to review their profile and documents.
+              </p>
+            ) : (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+                  <div className="flex items-start gap-3">
+                    <span className="w-11 h-11 rounded-full bg-[#FFEDD5] text-[#EA580C] text-sm font-bold flex items-center justify-center shrink-0">
+                      {selectedPending.initials}
+                    </span>
+                    <div>
+                      <h3 className="text-lg font-bold text-[#0F172A]">
+                        {selectedPending.name}
+                      </h3>
+                      <p className="text-xs text-[#64748B]">
+                        {selectedPending.code} · {selectedPending.type} provider ·{" "}
+                        {selectedPending.appliedLabel}
+                      </p>
+                      <span className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFEDD5] text-[#B45309] text-[11px] font-semibold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]" />
+                        {selectedPending.verification === "Under Review"
+                          ? "Under Review"
+                          : "Pending Verification"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submittingReview}
+                      onClick={() => handleVerificationDecision("Under Review")}
+                      className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#FFF7ED] text-xs font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
+                    >
+                      Request info
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingReview}
+                      onClick={() => handleVerificationDecision("Rejected")}
+                      className="px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canApprove || submittingReview}
+                      onClick={() => handleVerificationDecision("Verified")}
+                      className="px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-xs font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      Approve
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Profile
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6 text-sm">
+                    <div className="flex justify-between sm:justify-start sm:gap-4">
+                      <span className="text-[#64748B] w-28">Category</span>
+                      <span className="font-medium text-[#0F172A]">{selectedPending.category}</span>
+                    </div>
+                    <div className="flex justify-between sm:justify-start sm:gap-4">
+                      <span className="text-[#64748B] w-28">Service area</span>
+                      <span className="font-medium text-[#0F172A]">
+                        {selectedPending.city} &amp; surrounding areas
+                      </span>
+                    </div>
+                    <div className="flex justify-between sm:justify-start sm:gap-4">
+                      <span className="text-[#64748B] w-28">Experience</span>
+                      <span className="font-medium text-[#0F172A]">{selectedPending.experience}</span>
+                    </div>
+                    <div className="flex justify-between sm:justify-start sm:gap-4">
+                      <span className="text-[#64748B] w-28">Email</span>
+                      <span className="font-medium text-[#0F172A]">{selectedPending.email}</span>
+                    </div>
+                    <div className="flex justify-between sm:justify-start sm:gap-4">
+                      <span className="text-[#64748B] w-28">Phone</span>
+                      <span className="font-medium text-[#0F172A]">{selectedPending.phone}</span>
+                    </div>
+                  </div>
+                  {selectedPending.skills.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {selectedPending.skills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="px-2.5 py-1 rounded-full bg-[#FFF7ED] border border-[#FFEDD5] text-xs font-medium text-[#EA580C]"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {selectedPending.bio && (
+                    <p className="text-xs text-[#64748B]">{selectedPending.bio}</p>
+                  )}
+                </div>
+
+                <div className="space-y-3 pt-4 border-t border-[#E2E8F0]">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Uploaded Documents
+                  </h4>
+                  {selectedPending.documents.length === 0 ? (
+                    <p className="text-xs text-[#64748B]">No documents uploaded yet.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {selectedPending.documents.map((doc) => {
+                        const decision = docDecisions[doc.id] ?? doc.state;
+                        return (
+                          <div
+                            key={doc.id}
+                            className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-[#E2E8F0] bg-[#FFF7ED]/30"
+                          >
+                            <div className="flex items-center gap-3">
+                              <span className="w-8 h-8 rounded-lg bg-[#FFEDD5] text-[#EA580C] flex items-center justify-center">
+                                <FileText className="w-4 h-4" />
+                              </span>
+                              <div>
+                                <p className="text-sm font-semibold text-[#0F172A]">{doc.name}</p>
+                                <p className="text-[11px] text-[#64748B]">
+                                  Uploaded {doc.uploaded}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onToast(`Previewing ${doc.name}`)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#0F172A] cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#64748B]" />
+                                View
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetDocState(doc.id, "valid")}
+                                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                                  decision === "valid"
+                                    ? "bg-[#DCFCE7] border-[#15803D] text-[#15803D]"
+                                    : "bg-white border-[#E2E8F0] text-[#0F172A]"
+                                }`}
+                              >
+                                Valid
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetDocState(doc.id, "invalid")}
+                                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                                  decision === "invalid"
+                                    ? "bg-[#FEE2E2] border-[#DC2626] text-[#DC2626]"
+                                    : "bg-white border-[#E2E8F0] text-[#0F172A]"
+                                }`}
+                              >
+                                Invalid
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2.5 pt-4 border-t border-[#E2E8F0]">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Verification Checklist
+                  </h4>
+                  <label className="flex items-center gap-2.5 text-sm text-[#0F172A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checklist.identity}
+                      onChange={(e) =>
+                        setChecklist((c) => ({ ...c, identity: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-[#F97316] rounded"
+                    />
+                    Identity matches the submitted ID
+                  </label>
+                  <label className="flex items-center gap-2.5 text-sm text-[#0F172A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checklist.qualification}
+                      onChange={(e) =>
+                        setChecklist((c) => ({ ...c, qualification: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-[#F97316] rounded"
+                    />
+                    Qualification / registration is valid
+                  </label>
+                  <label className="flex items-center gap-2.5 text-sm text-[#0F172A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checklist.contact}
+                      onChange={(e) =>
+                        setChecklist((c) => ({ ...c, contact: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-[#F97316] rounded"
+                    />
+                    Contact details confirmed
+                  </label>
+                  <p className="text-[11px] text-[#64748B]">
+                    Mark every document as valid and tick all checks to enable approval.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0]">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Internal Note
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={internalNote}
+                    onChange={(e) => setInternalNote(e.target.value)}
+                    placeholder="Optional note for other administrators..."
+                    className="w-full rounded-xl border border-[#E2E8F0] px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] resize-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {error && (
+        <div className="px-4 py-3 rounded-xl bg-[#FEE2E2] border border-[#FCA5A5] text-sm font-medium text-[#DC2626]">
+          {error}
+        </div>
+      )}
+
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-sm overflow-hidden">
+        <div className="px-4 pt-3 border-b border-[#E2E8F0] flex flex-wrap items-center gap-4">
+          {["All", "Individual", "Business", "Pending verification"].map((tabKey) => {
+            const label = tabKey === "All" ? "All providers" : tabKey;
+            const active = subTab === tabKey;
+            return (
+              <button
+                key={tabKey}
+                type="button"
+                onClick={() => {
+                  setSubTab(tabKey);
+                  setPage(1);
+                }}
+                className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  active
+                    ? "border-[#F97316] text-[#0F172A]"
+                    : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+                }`}
+              >
+                <span>{label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold ${
+                    active
+                      ? "bg-[#FFEDD5] text-[#EA580C]"
+                      : "bg-[#F1F5F9] text-[#64748B]"
+                  }`}
+                >
+                  {counts[tabKey]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="p-4 border-b border-[#E2E8F0] flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by name, service or city..."
+              className="w-full rounded-xl border border-[#E2E8F0] pl-10 pr-3.5 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316]"
+            />
+          </div>
+
+          <select
+            aria-label="Filter provider status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+          >
+            <option value="All">All statuses</option>
+            <option value="Active">Active</option>
+            <option value="Pending">Pending</option>
+            <option value="Restricted">Restricted</option>
+            <option value="Suspended">Suspended</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+
+          <select
+            aria-label="Filter provider category"
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+          >
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat === "All" ? "All categories" : cat}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[#E2E8F0] bg-[#FFF7ED]/40 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                <th className="py-3 px-4">Provider</th>
+                <th className="py-3 px-4">Type</th>
+                <th className="py-3 px-4">Category</th>
+                <th className="py-3 px-4">Rating</th>
+                <th className="py-3 px-4">Bookings</th>
+                <th className="py-3 px-4">Verification</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0] text-sm">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#64748B]">
+                    Loading providers...
+                  </td>
+                </tr>
+              ) : paginatedProviders.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#64748B]">
+                    No providers found.
+                  </td>
+                </tr>
+              ) : (
+                paginatedProviders.map((p) => {
+                  const verBadge = VERIFICATION_BADGE[p.verification] || VERIFICATION_BADGE.Pending;
+                  const stBadge = STATUS_BADGE[p.status] || STATUS_BADGE.Active;
+                  return (
+                    <tr key={p.id} className="hover:bg-[#FFF7ED]/40 transition-colors">
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-3">
+                          <span className="w-8 h-8 rounded-full bg-[#FFEDD5] text-[#EA580C] text-xs font-bold flex items-center justify-center shrink-0">
+                            {p.initials}
+                          </span>
+                          <div>
+                            <div className="font-semibold text-[#0F172A]">{p.name}</div>
+                            <div className="text-xs text-[#64748B]">
+                              {p.code} · {p.city}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-[#0F172A] whitespace-nowrap">{p.type}</td>
+                      <td className="py-3 px-4 text-[#0F172A] whitespace-nowrap">{p.category}</td>
+                      <td className="py-3 px-4 font-semibold text-[#0F172A] whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 fill-[#F97316] text-[#F97316]" />
+                          {p.rating}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-[#0F172A] whitespace-nowrap">
+                        {p.bookings}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${verBadge.pill}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${verBadge.dot}`} />
+                          {p.verification}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${stBadge.pill}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${stBadge.dot}`} />
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setViewingProvider(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#F97316] text-xs font-semibold text-[#0F172A] cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#64748B]" />
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setStatusModalProvider(p)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#FFEDD5] hover:bg-[#FDBA74]/60 text-xs font-semibold text-[#EA580C] cursor-pointer transition-colors"
+                          >
+                            Change status
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="px-4 py-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748B]">
+          <span>
+            Showing {paginatedProviders.length} of {filteredProviders.length} providers
+          </span>
+          <div className="flex items-center gap-1.5">
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+              <button
+                key={num}
+                type="button"
+                onClick={() => setPage(num)}
+                className={`w-7 h-7 rounded-lg font-semibold cursor-pointer transition-colors ${
+                  page === num
+                    ? "bg-[#F97316] text-white"
+                    : "bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#FFF7ED]"
+                }`}
+              >
+                {num}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {viewingProvider && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0]">
+              <h2 className="text-lg font-bold text-[#0F172A]">Provider Details</h2>
+              <button
+                type="button"
+                onClick={() => setViewingProvider(null)}
+                className="w-8 h-8 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4 text-sm">
+              <div className="flex items-center gap-3">
+                <span className="w-11 h-11 rounded-full bg-[#FFEDD5] text-[#EA580C] text-sm font-bold flex items-center justify-center">
+                  {viewingProvider.initials}
+                </span>
+                <div>
+                  <p className="font-bold text-[#0F172A] text-base">{viewingProvider.name}</p>
+                  <p className="text-xs text-[#64748B]">
+                    {viewingProvider.code} · {viewingProvider.type} · {viewingProvider.city}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
+                <div>
+                  <p className="text-xs text-[#64748B]">Category</p>
+                  <p className="font-medium text-[#0F172A]">{viewingProvider.category}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[#64748B]">Rating</p>
+                  <p className="font-medium text-[#0F172A]">★ {viewingProvider.rating}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[#64748B]">Email</p>
+                  <p className="font-medium text-[#0F172A]">{viewingProvider.email}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[#64748B]">Phone</p>
+                  <p className="font-medium text-[#0F172A]">{viewingProvider.phone}</p>
+                </div>
+              </div>
+              <div className="pt-2 flex items-center justify-between border-t border-[#E2E8F0]">
+                {viewingProvider.verification === "Pending" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedQueueId(viewingProvider.id);
+                      setViewingProvider(null);
+                      setSubTab("Pending verification");
+                    }}
+                    className="text-xs font-semibold text-[#F97316] hover:text-[#EA580C] cursor-pointer"
+                  >
+                    Open verification review →
+                  </button>
+                ) : (
+                  <span className="text-xs text-[#64748B]">
+                    Verification: {viewingProvider.verification}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingProvider;
+                    setViewingProvider(null);
+                    setStatusModalProvider(target);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Change status
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ChangeStatusModal
+        isOpen={Boolean(statusModalProvider)}
+        user={statusModalProvider}
+        entityType="provider"
+        onClose={() => setStatusModalProvider(null)}
+        onConfirm={handleConfirmProviderStatus}
+        submitting={submittingStatus}
+      />
+    </div>
+  );
+}

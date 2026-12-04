@@ -35,9 +35,14 @@ const PORTAL_SIDEBAR_DATA = {
     footerLabel: "Admin Workspace",
     links: [
       {
+        href: "/admin/dashboard",
+        label: "Admin Dashboard",
+        icon: LayoutGrid,
+      },
+      {
         href: "/admin/analytics",
         label: "Analytics Dashboard",
-        icon: LayoutGrid,
+        icon: TrendingUp,
       },
       {
         href: "/admin/users",
@@ -126,13 +131,7 @@ export default function Sidebar({ variant = "admin" }) {
 
   const config = PORTAL_SIDEBAR_DATA[variant] || PORTAL_SIDEBAR_DATA.admin;
 
-  const checkActive = (href) => {
-    if (pathname === href) return true;
-    if (href === "/admin/analytics" && pathname === "/admin/dashboard") {
-      return true;
-    }
-    return false;
-  };
+  const checkActive = (href) => pathname === href;
 
   const sidebarBody = (
     <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between min-h-screen">
