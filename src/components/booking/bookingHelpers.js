@@ -1,0 +1,94 @@
+// Shared display helpers for Dev7 Booking pages.
+
+export function getBookingId(booking) {
+  return booking?.id || booking?._id || "";
+}
+
+function shortId(id) {
+  return id ? String(id).slice(-6) : "------";
+}
+
+// Real API returns IDs only for now; mock mode also sends names.
+export function getServiceLabel(booking) {
+  return booking?.service_name || booking?.service?.name || `Service #${shortId(booking?.service_id)}`;
+}
+
+export function getProviderLabel(booking) {
+  return booking?.provider_name || booking?.provider?.name || `Provider #${shortId(booking?.provider_id)}`;
+}
+
+export function getCustomerLabel(booking) {
+  return booking?.customer_name || booking?.customer?.name || `Customer #${shortId(booking?.customer_id)}`;
+}
+
+// "IN_PROGRESS" -> "In Progress"
+export function formatStatus(status) {
+  if (!status) return "-";
+  return String(status)
+    .split("_")
+    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export function formatMoney(amount, currency = "LKR") {
+  if (amount === null || amount === undefined || amount === "") return "-";
+  const value = Number(amount);
+  if (Number.isNaN(value)) return "-";
+  const label = currency === "LKR" ? "Rs." : currency;
+  return `${label} ${value.toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatDateTime(value) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString("en-LK", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString("en-LK", { hour: "2-digit", minute: "2-digit" });
+}
+
+// { start, end } -> "Mon, Dec 7, 2026, 10:00 AM – 12:00 PM"
+export function formatSchedule(schedule) {
+  if (!schedule?.start) return "Not scheduled";
+  const start = new Date(schedule.start);
+  if (Number.isNaN(start.getTime())) return "Not scheduled";
+  const day = start.toLocaleDateString("en-LK", {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+  const end = schedule.end ? new Date(schedule.end) : null;
+  const endText = end && !Number.isNaN(end.getTime()) ? ` – ${formatTime(end)}` : "";
+  return `${day}, ${formatTime(start)}${endText}`;
+}
+
+export function formatLocation(location) {
+  if (!location) return "-";
+  const parts = [location.address, location.city, location.state, location.postal_code].filter(Boolean);
+  return parts.length ? parts.join(", ") : "-";
+}
+
+// Friendly messages for backend error codes (used when error.code is available)
+const ERROR_MESSAGES = {
+  FORBIDDEN: "You do not have permission to do this.",
+  BOOKING_NOT_FOUND: "This booking could not be found.",
+  INVALID_STATUS_TRANSITION: "This action is not allowed for the booking's current status.",
+  NOT_MODIFIABLE: "This booking can no longer be changed.",
+  USE_RESCHEDULE: "To change the date or time, please use Reschedule.",
+  SLOT_UNAVAILABLE: "The provider is not available for that time. Please choose another time.",
+  REASON_REQUIRED: "Please give a reason (at least 3 characters).",
+};
+
+export function getErrorMessage(error, fallback = "Something went wrong. Please try again.") {
+  if (error?.code && ERROR_MESSAGES[error.code]) return ERROR_MESSAGES[error.code];
+  return error?.message || fallback;
+}
