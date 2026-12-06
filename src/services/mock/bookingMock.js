@@ -245,9 +245,15 @@ export const bookingMock = {
   },
 
   // Provider
-  async getProviderBookings(params = {}) {
+    async getProviderBookings(params = {}) {
     await wait();
-    const statuses = params.tab === "accepted" ? ["ACCEPTED", "CONFIRMED", "IN_PROGRESS"] : ["REQUESTED"];
+    // Matches the backend: requests | accepted (incl. Disputed) | history
+    const TAB_STATUSES = {
+      requests: ["REQUESTED"],
+      accepted: ["ACCEPTED", "CONFIRMED", "IN_PROGRESS", "DISPUTED"],
+      history: HISTORY_STATUSES,
+    };
+    const statuses = TAB_STATUSES[params.tab] || TAB_STATUSES.requests;
     const items = load().filter((b) => statuses.includes(b.booking_status));
     return paginate(applyFilters(items, params), params, "provider");
   },
