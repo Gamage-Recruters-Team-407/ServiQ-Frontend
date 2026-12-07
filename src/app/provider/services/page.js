@@ -1,8 +1,8 @@
-export default function ProviderServicesPage() {
+export default function ServicesPage() {
   return (
-    <div>
-      <h1 className="portal-title">My Service Offerings</h1>
-      <p className="portal-subtitle">Manage offered services, pricing models, and coverage (SRS §9.7, §12.2)</p>
+    <div className="container">
+      <h1>Services Catalogue</h1>
+      <p>Service discovery, search, and category filter placeholder (SRS §9, §10)</p>
     </div>
   );
 }
