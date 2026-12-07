@@ -92,3 +92,10 @@ export function getErrorMessage(error, fallback = "Something went wrong. Please 
   if (error?.code && ERROR_MESSAGES[error.code]) return ERROR_MESSAGES[error.code];
   return error?.message || fallback;
 }
+
+//07-12-2026
+
+// 404 from the real API, or BOOKING_NOT_FOUND from the mock
+export function isNotFoundError(error) {
+  return error?.status === 404 || error?.code === "BOOKING_NOT_FOUND";
+}

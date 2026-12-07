@@ -66,6 +66,8 @@ function seedBookings() {
     makeBooking(5, "COMPLETED", -72),
     makeBooking(6, "CANCELLED", -24, { cancellation_reason: "Plans changed." }),
     makeBooking(7, "REJECTED", -48, { rejection_reason: "Not available on that day." }),
+    makeBooking(8, "IN_PROGRESS", -1),
+    makeBooking(9, "DISPUTED", -120),
   ];
   list.forEach((b) => {
     if (b.booking_status !== "REQUESTED") {

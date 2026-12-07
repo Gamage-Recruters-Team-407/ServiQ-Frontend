@@ -14,6 +14,7 @@ import {
   formatSchedule,
   formatStatus,
   getErrorMessage,
+  isNotFoundError,
   getProviderLabel,
   getServiceLabel,
 } from "@/components/booking/bookingHelpers";
@@ -69,6 +70,7 @@ export default function CustomerBookingDetailsPage() {
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
   const [notice, setNotice] = useState("");
 
   const [editing, setEditing] = useState(false);
@@ -90,6 +92,7 @@ export default function CustomerBookingDetailsPage() {
       if (!silent) {
         setLoading(true);
         setError("");
+        setNotFound(false);
       }
       try {
         const res = await bookingService.getBookingById(id);
@@ -99,6 +102,7 @@ export default function CustomerBookingDetailsPage() {
         if (requestId !== requestRef.current) return;
         if (!silent) {
           setBooking(null);
+          setNotFound(isNotFoundError(err));
           setError(getErrorMessage(err, "Could not load this booking."));
         }
       } finally {
@@ -192,6 +196,19 @@ export default function CustomerBookingDetailsPage() {
       <div className="mx-auto max-w-5xl space-y-4">
         {backLink}
         <StateMessage type="loading" title="Loading booking..." />
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        {backLink}
+        <StateMessage
+          type="empty"
+          title="Booking not found"
+          message="This booking does not exist, or you do not have access to it."
+        />
       </div>
     );
   }
