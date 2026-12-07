@@ -80,6 +80,11 @@ const PORTAL_SIDEBAR_DATA = {
         icon: Scale,
       },
       {
+        href: "/admin/reviews",
+        label: "Review Management",
+        icon: Star,
+      },
+      {
         href: "/admin/ai-monitoring",
         label: "AI Monitoring",
         icon: Sparkles,
