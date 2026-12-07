@@ -29,12 +29,20 @@ export async function apiClient(endpoint, options = {}) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.message || `Request failed with status ${response.status}`);
+      const apiError = new Error(
+        data.message || `Request failed with status ${response.status}`
+      );
+      apiError.status = response.status;
+      apiError.code = data.code;
+      apiError.errors = data.errors;
+      throw apiError;
     }
 
     return data;
   } catch (error) {
-    console.error(`API Error [${method} ${endpoint}]:`, error);
+    if (!error?.status || error.status >= 500) {
+      console.warn(`API Error [${method} ${endpoint}]:`, error?.message || error);
+    }
     throw error;
   }
 }

@@ -80,6 +80,11 @@ const PORTAL_SIDEBAR_DATA = {
         icon: Scale,
       },
       {
+        href: "/admin/reviews",
+        label: "Review Management",
+        icon: Star,
+      },
+      {
         href: "/admin/ai-monitoring",
         label: "AI Monitoring",
         icon: Sparkles,
@@ -117,6 +122,7 @@ const PORTAL_SIDEBAR_DATA = {
     links: [
       { href: "/customer/dashboard", label: "Dashboard", icon: LayoutGrid },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
+      { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },
       { href: "/customer/reviews", label: "My Reviews", icon: Star },
       { href: "/customer/disputes", label: "Disputes", icon: Scale },
