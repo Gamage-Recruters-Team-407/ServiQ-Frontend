@@ -3,7 +3,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 
 // Fictional data: for this frontend demo only.
 const services = [
@@ -354,6 +354,7 @@ function SearchIcon({ className = "h-5 w-5" }) {
 
 export default function ServiceDetailsPage() {
   const params = useParams();
+  const router = useRouter();
 
   const routeId =
     typeof params?.id === "string" ? params.id : "demo";
@@ -371,6 +372,38 @@ export default function ServiceDetailsPage() {
   const [selectedId, setSelectedId] = useState(null);
 
   const detailRef = useRef(null);
+
+  const handleBookProvider = (provider) => {
+    if (!provider || !provider.available) return;
+    const bookingPayload = {
+      serviceId: active.id,
+      serviceName: active.name,
+      category: active.category,
+      icon: active.icon,
+      duration: active.duration,
+      description: active.description,
+      providerId: provider.id,
+      providerName: provider.name,
+      providerCity: provider.city,
+      price: provider.price,
+      unit: provider.unit,
+      currency: "LKR",
+    };
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("serviq_pending_booking", JSON.stringify(bookingPayload));
+    }
+    const qs = new URLSearchParams({
+      serviceId: bookingPayload.serviceId,
+      serviceName: bookingPayload.serviceName,
+      category: bookingPayload.category,
+      providerId: bookingPayload.providerId,
+      providerName: bookingPayload.providerName,
+      providerCity: bookingPayload.providerCity,
+      price: String(bookingPayload.price),
+      unit: bookingPayload.unit,
+    }).toString();
+    router.push(`/payments?${qs}`);
+  };
 
   const active =
     services.find((s) => s.id === activeId) || services[0];
@@ -850,27 +883,39 @@ export default function ServiceDetailsPage() {
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={!p.available}
-                          aria-pressed={chosen?.id === p.id}
-                          onClick={() =>
-                            setSelectedId(p.id)
-                          }
-                          className={`rounded-lg px-3! py-2! text-xs font-bold ${
-                            !p.available
-                              ? "cursor-not-allowed bg-slate-200! text-slate-500"
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!p.available}
+                            aria-pressed={chosen?.id === p.id}
+                            onClick={() =>
+                              setSelectedId(p.id)
+                            }
+                            className={`rounded-lg px-3! py-2! text-xs font-bold ${
+                              !p.available
+                                ? "cursor-not-allowed bg-slate-200! text-slate-500"
+                                : chosen?.id === p.id
+                                ? "bg-[#15803D]! text-white"
+                                : "border border-[#F97316] bg-white! text-[#EA580C] hover:bg-[#FFF7ED]!"
+                            }`}
+                          >
+                            {!p.available
+                              ? "Unavailable"
                               : chosen?.id === p.id
-                              ? "bg-[#15803D]! text-white"
-                              : "bg-[#F97316]! text-white hover:bg-[#EA580C]!"
-                          }`}
-                        >
-                          {!p.available
-                            ? "Unavailable"
-                            : chosen?.id === p.id
-                            ? "✓ Selected"
-                            : "Select"}
-                        </button>
+                              ? "✓ Selected"
+                              : "Select"}
+                          </button>
+
+                          {p.available && (
+                            <button
+                              type="button"
+                              onClick={() => handleBookProvider(p)}
+                              className="rounded-lg bg-[#F97316]! px-3.5! py-2! text-xs font-bold text-white shadow-sm transition hover:bg-[#EA580C]!"
+                            >
+                              Book
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </article>
                   ))
@@ -908,15 +953,25 @@ export default function ServiceDetailsPage() {
                 )}
 
                 {chosen && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedId(null)
-                    }
-                    className="text-xs font-bold text-[#EA580C] underline"
-                  >
-                    Clear selection
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedId(null)
+                      }
+                      className="text-xs font-bold text-[#EA580C] underline"
+                    >
+                      Clear selection
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!chosen.available}
+                      onClick={() => handleBookProvider(chosen)}
+                      className="rounded-xl bg-[#F97316]! px-4! py-2.5! text-xs font-bold text-white shadow-sm transition hover:bg-[#EA580C]!"
+                    >
+                      Book &amp; Pay
+                    </button>
+                  </div>
                 )}
               </div>
 

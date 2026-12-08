@@ -69,14 +69,21 @@ export default function ProviderProfilePage() {
         </Banner>
       )}
       {p.profile_completed && p.verification_status === "Not Submitted" && (
-        <Banner>Your verification documents have not been submitted yet. You can accept bookings once you are verified.</Banner>
+        <Banner>
+          Submit your verification documents to start receiving bookings.{" "}
+          <Link href="/provider/profile/verification" className="font-semibold underline">Submit documents</Link>
+        </Banner>
       )}
       {["Pending", "Under Review"].includes(p.verification_status) && (
-        <Banner>Your documents are being reviewed. You can accept bookings once you are verified.</Banner>
+        <Banner>
+          Your documents are being reviewed. You can accept bookings once you are verified.{" "}
+          <Link href="/provider/profile/verification" className="font-semibold underline">View submission</Link>
+        </Banner>
       )}
       {p.verification_status === "Rejected" && (
         <Banner tone="error">
-          Your verification was rejected{p.verification_rejection_reason ? `: ${p.verification_rejection_reason}` : "."}
+          Your verification was rejected{p.verification_rejection_reason ? `: ${p.verification_rejection_reason}` : "."}{" "}
+          <Link href="/provider/profile/verification" className="font-semibold underline">Upload documents again</Link>
         </Banner>
       )}
 
