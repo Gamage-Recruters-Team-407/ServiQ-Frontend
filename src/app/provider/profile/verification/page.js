@@ -1,0 +1,156 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { providerService, ApiError } from "@/services/providerService";
+import StatusBadge from "@/components/provider/StatusBadge";
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const TYPES = ["image/jpeg", "image/png", "application/pdf"];
+
+function Banner({ tone = "info", children }) {
+  const tones = { info: "border-[#FDBA74] bg-[#FFEDD5]", error: "border-[#DC2626] bg-[#FEF2F2]", ok: "border-[#15803D] bg-[#DCFCE7]" };
+  return <div className={`rounded-xl border px-4 py-3 text-sm text-[#0F172A] ${tones[tone]}`}>{children}</div>;
+}
+
+function DocCard({ slot, file, error, onPick, onClear }) {
+  const state = error ? "border-[#DC2626] bg-[#FEF2F2]" : file ? "border-[#15803D] bg-[#F0FDF4]" : "border-dashed border-[#FDBA74] bg-[#FFF7ED]";
+  return (
+    <div className={`rounded-xl border-2 p-4 text-center ${state}`}>
+      <p className="text-sm font-bold text-[#0F172A]">{slot.label}</p>
+      <p className="mb-3 text-xs text-[#64748B]">{slot.hint}</p>
+      {file && <p className="mb-2 break-all text-xs font-semibold text-[#15803D]">{file.name}</p>}
+      <div className="flex items-center justify-center gap-2">
+        <label className="cursor-pointer rounded-lg border border-[#F97316] bg-white px-4 py-1.5 text-sm font-semibold text-[#0F172A] hover:bg-[#FFF7ED]">
+          {file ? "Replace" : "Upload file"}
+          <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="sr-only" onChange={(e) => { onPick(slot.key, e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        {file && <button type="button" onClick={() => onClear(slot.key)} className="text-sm font-semibold text-[#DC2626] underline">Remove</button>}
+      </div>
+      <span className={`mt-3 inline-block rounded-full px-3 py-0.5 text-xs font-semibold ${slot.required ? "bg-[#FFEDD5] text-[#B45309]" : "bg-[#F1F5F9] text-[#64748B]"}`}>
+        {slot.required ? "Required" : "Optional"}
+      </span>
+      {error && <p role="alert" className="mt-2 text-xs text-[#DC2626]">{error}</p>}
+    </div>
+  );
+}
+
+export default function ProviderVerificationPage() {
+  const [ver, setVer] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [files, setFiles] = useState({});
+  const [errors, setErrors] = useState({});
+  const [consent, setConsent] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const load = useCallback(() => {
+    providerService.getMyVerification().then(setVer).catch((e) => setLoadError(e.message));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  if (loadError) return <p role="alert" className="rounded-lg bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">{loadError}</p>;
+  if (!ver) return <p className="text-sm text-[#64748B]">Loading...</p>;
+
+  const pick = (key, file) => {
+    if (!file) return;
+    if (!TYPES.includes(file.type)) return setErrors((e) => ({ ...e, [key]: "Upload a JPG, PNG or PDF file." }));
+    if (file.size > MAX_BYTES) return setErrors((e) => ({ ...e, [key]: "File must be 5MB or smaller." }));
+    setErrors((e) => ({ ...e, [key]: "" }));
+    setFiles((f) => ({ ...f, [key]: file }));
+  };
+  const clear = (key) => setFiles((f) => { const n = { ...f }; delete n[key]; return n; });
+
+  const requiredMissing = ver.slots.filter((s) => s.required && !files[s.key]);
+  const canSubmit = requiredMissing.length === 0 && consent && !submitting;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setFormError("");
+    const form = new FormData();
+    ver.slots.forEach((s) => { if (files[s.key]) form.append(s.key, files[s.key]); });
+    setSubmitting(true);
+    try {
+      const updated = await providerService.submitVerification(form);
+      setVer(updated);
+      setFiles({});
+      setConsent(false);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const fe = {};
+        err.fieldErrors.forEach((f) => { if (f.field) fe[f.field] = f.message; });
+        setErrors((prev) => ({ ...prev, ...fe }));
+        setFormError(err.message);
+      } else setFormError("Something went wrong. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const status = ver.verification_status;
+
+  return (
+    <div className="max-w-4xl space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold text-[#0F172A]">Verify your identity</h1>
+        <p className="mb-2 text-sm text-[#64748B]">
+          <Link href="/provider/profile" className="hover:underline">Profile</Link> &rsaquo; Verification
+        </p>
+        <p className="text-sm">Status: <StatusBadge value={status} /></p>
+      </div>
+
+      {status === "Verified" && <Banner tone="ok">Your account is verified. You can now accept bookings.</Banner>}
+      {["Pending", "Under Review"].includes(status) && (
+        <Banner>Your documents are being reviewed. You will see the result here and on your profile.</Banner>
+      )}
+      {status === "Rejected" && (
+        <Banner tone="error">Your verification was rejected{ver.rejection_reason ? `: ${ver.rejection_reason}` : "."} Upload your documents again below.</Banner>
+      )}
+      {!ver.profile_completed && status !== "Verified" && (
+        <Banner>Complete your profile before submitting documents. <Link href="/provider/profile/edit" className="font-semibold underline">Complete your profile</Link></Banner>
+      )}
+
+      {ver.documents.length > 0 && !ver.can_submit && (
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <h2 className="mb-2 text-base font-bold text-[#0F172A]">Submitted documents</h2>
+          <ul className="divide-y divide-[#E2E8F0] text-sm">
+            {ver.documents.map((d) => (
+              <li key={d.id} className="flex justify-between py-2">
+                <span>{d.label}</span>
+                <span className="text-[#64748B]">{new Date(d.uploaded_at).toLocaleDateString()}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {ver.can_submit && (
+        <form onSubmit={submit} noValidate className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+          <p className="text-sm text-[#64748B]">Upload clear photos or scans. Your documents are private and only reviewed by administrators.</p>
+          {formError && <p role="alert" className="rounded-lg border border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">{formError}</p>}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ver.slots.map((slot) => (
+              <DocCard key={slot.key} slot={slot} file={files[slot.key]} error={errors[slot.key]} onPick={pick} onClear={clear} />
+            ))}
+          </div>
+
+          <label className="flex items-start gap-2 text-sm text-[#0F172A]">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
+            I confirm the documents are genuine and agree to the Provider Terms &amp; Privacy Policy.
+          </label>
+
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/provider/profile" className="rounded-lg border border-[#F97316] bg-white px-5 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#FFF7ED]">Back</Link>
+            <div className="text-right">
+              <button type="submit" disabled={!canSubmit} className="rounded-lg bg-[#F97316] px-6 py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50">
+                {submitting ? "Submitting..." : "Submit for Review"}
+              </button>
+              {requiredMissing.length > 0 && <p className="mt-1 text-xs text-[#64748B]">Still needed: {requiredMissing.map((s) => s.label).join(", ")}</p>}
+            </div>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
