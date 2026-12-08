@@ -44,19 +44,31 @@ export default function Navbar({ variant = "admin" }) {
     }
 
     if (variant === "provider" || segments[0] === "provider") {
+      const page = segments[1] === "progress" && segments[2] === "update"
+        ? "Update Status"
+        : segments[1] ? formatWord(segments[1]) : "Dashboard";
       return {
         section: "Provider Portal",
         sectionHref: "/provider/dashboard",
-        page: segments[1] ? formatWord(segments[1]) : "Dashboard",
+        page,
         initials: "PR",
       };
     }
 
     if (variant === "customer" || segments[0] === "customer") {
+      const page = segments[1] === "bookings" && segments[2]
+        ? segments[3] === "track"
+          ? "Track Service"
+          : segments[3] === "completion" && segments[4] === "confirm"
+            ? "Confirm Completion"
+            : segments[3] === "completion"
+              ? "Service Completion Details"
+              : "Booking Details"
+        : segments[1] ? formatWord(segments[1]) : "Dashboard";
       return {
         section: "Customer Portal",
         sectionHref: "/customer/dashboard",
-        page: segments[1] ? formatWord(segments[1]) : "Dashboard",
+        page,
         initials: "CU",
       };
     }

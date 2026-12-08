@@ -132,7 +132,7 @@ export default function Sidebar({ variant = "admin" }) {
 
   const config = PORTAL_SIDEBAR_DATA[variant] || PORTAL_SIDEBAR_DATA.admin;
 
-  const checkActive = (href) => pathname === href;
+  const checkActive = (href) => pathname === href || pathname.startsWith(`${href}/`);
 
   const sidebarBody = (
     <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between min-h-screen">
