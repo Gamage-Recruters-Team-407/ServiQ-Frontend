@@ -18,6 +18,16 @@ export const adminService = {
       method: "PATCH",
       body: { verification_status, reason }
     }),
+  updateCategoryStatus: (categoryId, status, reason = "") =>
+    apiClient(`/admin/categories/${categoryId}/status`, {
+      method: "PATCH",
+      body: { status, ...(reason ? { reason } : {}) }
+    }),
+  updateServiceStatus: (serviceId, status, reason = "") =>
+    apiClient(`/admin/services/${serviceId}/status`, {
+      method: "PATCH",
+      body: { status, ...(reason ? { reason } : {}) }
+    }),
   getCommissionRules: () => apiClient("/admin/commission-rules"),
   createCommissionRule: (ruleData) =>
     apiClient("/admin/commission-rules", {
