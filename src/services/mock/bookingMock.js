@@ -247,7 +247,7 @@ export const bookingMock = {
   },
 
   // Provider
-    async getProviderBookings(params = {}) {
+  async getProviderBookings(params = {}) {
     await wait();
     // Matches the backend: requests | accepted (incl. Disputed) | history
     const TAB_STATUSES = {
