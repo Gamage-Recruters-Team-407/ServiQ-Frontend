@@ -33,6 +33,36 @@ const EMPTY_DASHBOARD = {
   recentAuditLogs: []
 };
 
+function normalizeDashboardSummary(data, period) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("The server returned an invalid dashboard summary.");
+  }
+
+  const snapshot = {
+    ...EMPTY_DASHBOARD,
+    users: data.users ?? EMPTY_DASHBOARD.users,
+    services: data.services ?? EMPTY_DASHBOARD.services,
+    actionRequired: data.actionRequired ?? EMPTY_DASHBOARD.actionRequired
+  };
+
+  const hasPeriodReport = data.period?.key === period
+    && Array.isArray(data.bookingTrend)
+    && Array.isArray(data.bookingStatusBreakdown)
+    && Array.isArray(data.recentBookings)
+    && Array.isArray(data.recentAuditLogs);
+  if (!hasPeriodReport) return snapshot;
+
+  return {
+    ...snapshot,
+    period: data.period,
+    bookings: data.bookings ?? EMPTY_DASHBOARD.bookings,
+    bookingTrend: data.bookingTrend,
+    bookingStatusBreakdown: data.bookingStatusBreakdown,
+    recentBookings: data.recentBookings,
+    recentAuditLogs: data.recentAuditLogs
+  };
+}
+
 function formatTrendDate(date, monthly) {
   const value = new Date(`${monthly ? `${date}-01` : date}T00:00:00Z`);
   return value.toLocaleDateString("en-GB", {
@@ -60,14 +90,17 @@ export default function AdminDashboardPage() {
   const [summary, setSummary] = useState(EMPTY_DASHBOARD);
   const [error, setError] = useState("");
 
-  const loading = !error && summary.period?.key !== period;
-  const reportReady = !loading && !error;
+  const loading = !error && summary === EMPTY_DASHBOARD;
+  const snapshotReady = !loading && !error;
+  const reportReady = snapshotReady && summary.period?.key === period;
 
   useEffect(() => {
     let active = true;
     const query = new URLSearchParams({ period });
     apiClient(`/admin/dashboard/summary?${query}`)
-      .then(({ data }) => { if (active) setSummary(data); })
+      .then(({ data }) => {
+        if (active) setSummary(normalizeDashboardSummary(data, period));
+      })
       .catch((err) => {
         if (active) {
           setError(err.message || "Failed to load dashboard summary.");
@@ -78,7 +111,7 @@ export default function AdminDashboardPage() {
   }, [period]);
 
   function formatMetric(value) {
-    return reportReady ? (value?.toLocaleString() ?? "\u2014") : "\u2014";
+    return snapshotReady ? (value?.toLocaleString() ?? "\u2014") : "\u2014";
   }
 
   const handleExportReport = () => {
@@ -150,6 +183,12 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {snapshotReady && !reportReady && (
+        <p role="status" className="rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm text-[#9A3412]">
+          The connected backend did not return data for this period. Update or restart the backend and reload the dashboard.
+        </p>
+      )}
+
       {/* KPI Grid (8 Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
@@ -167,7 +206,7 @@ export default function AdminDashboardPage() {
         <StatCard
           title="Active Services"
           value={formatMetric(summary.services.activeServices)}
-          change={reportReady ? `${summary.services.activeCategories} active categories` : undefined}
+          change={snapshotReady && typeof summary.services.activeCategories === "number" ? `${summary.services.activeCategories} active categories` : undefined}
           changeTone="neutral"
           icon={Layers}
         />
@@ -297,7 +336,7 @@ export default function AdminDashboardPage() {
 
           {loading ? (
             <p role="status" className="text-sm text-[#64748B]">Loading bookings...</p>
-          ) : reportReady && summary.recentBookings.length === 0 ? (
+          ) : !reportReady ? null : summary.recentBookings.length === 0 ? (
             <p className="py-10 text-center text-sm text-[#64748B]">
               No recent bookings in this period.
             </p>
@@ -444,7 +483,7 @@ export default function AdminDashboardPage() {
 
           {loading ? (
             <p role="status" className="text-sm text-[#64748B]">Loading activity...</p>
-          ) : reportReady && summary.recentAuditLogs.length === 0 ? (
+          ) : !reportReady ? null : summary.recentAuditLogs.length === 0 ? (
             <p className="text-sm text-[#64748B] py-6 text-center">
               No administrative activity in this period.
             </p>
