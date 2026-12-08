@@ -121,6 +121,7 @@ const PORTAL_SIDEBAR_DATA = {
     footerLabel: "Customer Workspace",
     links: [
       { href: "/customer/dashboard", label: "Dashboard", icon: LayoutGrid },
+      { href: "/customer/providerlist", label: "Find Providers", icon: User },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
       { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },

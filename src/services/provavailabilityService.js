@@ -45,10 +45,23 @@ export const getPublicAvailability = async (params = {}) => {
 };
 
 // Customer: Get specific provider availability
-export const getProviderAvailability = async (providerId, params = {}) => {
+export const getProviderAvailability = async (
+  providerId,
+  params = {}
+) => {
+  if (!providerId) {
+    throw new Error("Provider ID is required.");
+  }
+
   const query = new URLSearchParams(params).toString();
 
-  return await apiClient(
-    `${BASE_URL}/provider/${providerId}${query ? `?${query}` : ""}`
+  const result = await apiClient(
+    `${BASE_URL}/provider/${encodeURIComponent(providerId)}${
+      query ? `?${query}` : ""
+    }`
   );
+
+  console.log("Provider availability API response:", result);
+
+  return result;
 };
