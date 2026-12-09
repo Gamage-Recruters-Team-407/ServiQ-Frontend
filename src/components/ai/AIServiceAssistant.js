@@ -2,221 +2,265 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { aiService } from "@/services/aiService";
 import { formatCurrency } from "@/utils/formatters";
+
+const INITIAL_MESSAGE = {
+  id: "welcome",
+  role: "assistant",
+  content:
+    "Hi! I'm ServiQ Assistant. Tell me what local service you need, your city, and your budget — or ask how booking, comparison, or payments work."
+};
 
 export default function AIServiceAssistant() {
   const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [input, setInput] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [aiResult, setAiResult] = useState(null);
+  const [sessionId] = useState(() => `web-${Date.now()}`);
+  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
 
-  const handleAskAI = (e) => {
-    e.preventDefault();
-    if (!query.trim()) return;
+  async function sendMessage(rawText) {
+    const trimmed = String(rawText || "").trim();
+    if (!trimmed || isProcessing) return;
 
+    const userMsg = { id: `u-${Date.now()}`, role: "user", content: trimmed };
+    const historyPayload = messages
+      .filter((m) => m.id !== "welcome")
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
     setIsProcessing(true);
-    // Simulate smart AI recommendation matching
-    setTimeout(() => {
-      setIsProcessing(false);
-      setAiResult({
-        category: "Electrical & Appliance Repairs",
-        intent: "Emergency Electrical Short-Circuit Troubleshooting",
-        recommendations: [
-          {
-            id: "srv_mock_01",
-            provider_name: "Nimal Silva (Certified Master Electrician)",
-            service_name: "Emergency Power & Wiring Inspection",
-            rating: 4.9,
-            reviews_count: 38,
-            price: 3500,
-            eta: "Within 45 mins",
-            badge: "98% Match"
-          },
-          {
-            id: "srv_mock_02",
-            provider_name: "Lanka Power Solutions Ltd",
-            service_name: "Domestic Circuit Breaker Repair",
-            rating: 4.8,
-            reviews_count: 82,
-            price: 4200,
-            eta: "Within 2 hours",
-            badge: "Top Business Provider"
-          }
-        ]
+
+    try {
+      const response = await aiService.assist({
+        message: trimmed,
+        sessionId,
+        history: historyPayload
       });
-    }, 800);
-  };
+      const payload = response?.data || {};
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content:
+            payload.reply ||
+            "I couldn't process that right now. Try browsing our Services page.",
+          source: payload.source,
+          clarificationOptions: payload.clarificationOptions || [],
+          suggestedProviders: payload.suggestedProviders || [],
+          quickActions: payload.quickActions || []
+        }
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          role: "assistant",
+          content:
+            err.message ||
+            "The AI assistant is temporarily unreachable. You can still browse all services directly.",
+          quickActions: [{ label: "Browse Services", href: "/services" }]
+        }
+      ]);
+    } finally {
+      setIsProcessing(false);
+    }
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    sendMessage(input);
+  }
+
+  function handleClearChat() {
+    setMessages([INITIAL_MESSAGE]);
+  }
 
   return (
     <>
-      {/* Floating Widget Button */}
+      {/* Floating Widget Trigger */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        style={{
-          position: "fixed",
-          bottom: 24,
-          right: 24,
-          zIndex: 900,
-          display: "flex",
-          alignItems: "center",
-          gap: "0.6rem",
-          padding: "0.8rem 1.25rem",
-          borderRadius: "var(--radius-full)",
-          background: "linear-gradient(135deg, #6366f1, #06b6d4)",
-          color: "#fff",
-          fontWeight: 700,
-          boxShadow: "0 8px 25px rgba(99, 102, 241, 0.4)",
-          cursor: "pointer",
-          border: "1px solid rgba(255, 255, 255, 0.2)"
-        }}
-        className="pulse-glow"
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-orange-600 px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-orange-700"
       >
-        <span style={{ fontSize: "1.2rem" }}>✨</span>
-        <span>ServiQ AI Assistant</span>
+        <span>✨</span>
+        <span>{isOpen ? "Close Assistant" : "ServiQ AI Assistant"}</span>
       </button>
 
-      {/* Slide-out or Modal Drawer */}
+      {/* Assistant Chat Drawer */}
       {isOpen && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 85,
-            right: 24,
-            width: 420,
-            maxWidth: "92vw",
-            maxHeight: "80vh",
-            backgroundColor: "var(--bg-secondary)",
-            border: "1px solid var(--border-light)",
-            borderRadius: "var(--radius-lg)",
-            boxShadow: "0 20px 45px rgba(0, 0, 0, 0.7)",
-            zIndex: 901,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden"
-          }}
-          className="animate-fade-in"
-        >
+        <div className="fixed bottom-24 right-6 z-50 flex max-h-[78vh] w-[400px] max-w-[92vw] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           {/* Header */}
-          <div
-            style={{
-              padding: "1rem 1.25rem",
-              background: "linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(6, 182, 212, 0.15))",
-              borderBottom: "1px solid var(--border-subtle)",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center"
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <span style={{ fontSize: "1.2rem" }}>✨</span>
+          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+            <div className="flex items-center gap-2">
+              <span className="text-lg">✨</span>
               <div>
-                <h4 style={{ fontSize: "0.95rem", fontWeight: 700 }}>AI Matchmaker</h4>
-                <p style={{ fontSize: "0.75rem", color: "var(--accent-cyan)" }}>
-                  Natural Language Service Finder (SRS §25)
+                <h4 className="text-sm font-bold">ServiQ AI Assistant</h4>
+                <p className="text-[11px] text-orange-300">
+                  Search &amp; Support Helper
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => setIsOpen(false)}
-              style={{
-                background: "rgba(255, 255, 255, 0.1)",
-                color: "#fff",
-                borderRadius: "50%",
-                width: 26,
-                height: 26,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearChat}
+                className="rounded-md px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Close AI Assistant"
+                className="rounded-md px-2 py-1 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
-          {/* Body */}
-          <div style={{ padding: "1.25rem", overflowY: "auto", flex: 1 }}>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "1rem" }}>
-              Describe what service you need in plain words (e.g. <em>&quot;My kitchen sink is leaking and need someone today in Kandy&quot;</em>):
-            </p>
-
-            <form onSubmit={handleAskAI} style={{ marginBottom: "1rem" }}>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                <input
-                  type="text"
-                  placeholder="Type what you need..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="form-input"
-                  style={{ padding: "0.6rem 0.9rem", fontSize: "0.9rem" }}
-                />
-                <button
-                  type="submit"
-                  disabled={isProcessing}
-                  className="btn btn-primary btn-sm"
-                  style={{ whiteSpace: "nowrap" }}
-                >
-                  {isProcessing ? "Matching..." : "Find"}
-                </button>
-              </div>
-            </form>
-
-            {/* AI Results */}
-            {aiResult && (
-              <div className="animate-fade-in" style={{ marginTop: "1rem" }}>
+          {/* Messages */}
+          <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4">
+            {messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex flex-col ${
+                  msg.role === "user" ? "items-end" : "items-start"
+                }`}
+              >
                 <div
-                  style={{
-                    padding: "0.75rem",
-                    borderRadius: "var(--radius-md)",
-                    background: "rgba(6, 182, 212, 0.1)",
-                    border: "1px solid rgba(6, 182, 212, 0.25)",
-                    marginBottom: "1rem",
-                    fontSize: "0.8rem"
-                  }}
+                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                    msg.role === "user"
+                      ? "bg-orange-600 text-white"
+                      : "border border-slate-200 bg-white text-slate-800 shadow-sm"
+                  }`}
                 >
-                  <strong style={{ color: "var(--accent-cyan)", display: "block" }}>
-                    Detected Need:
-                  </strong>
-                  <span>{aiResult.intent}</span>
+                  <p className="whitespace-pre-line">{msg.content}</p>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                  {aiResult.recommendations.map((rec) => (
-                    <div
-                      key={rec.id}
-                      style={{
-                        padding: "0.9rem",
-                        borderRadius: "var(--radius-md)",
-                        background: "var(--bg-card)",
-                        border: "1px solid var(--border-subtle)"
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.3rem" }}>
-                        <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>{rec.service_name}</span>
-                        <span className="badge badge-success" style={{ fontSize: "0.7rem" }}>
-                          {rec.badge}
-                        </span>
-                      </div>
-                      <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginBottom: "0.4rem" }}>
-                        👤 {rec.provider_name}
-                      </p>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.85rem" }}>
-                        <strong style={{ color: "var(--brand-primary)" }}>{formatCurrency(rec.price)}</strong>
-                        <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>⏱️ {rec.eta}</span>
-                        <Link
-                          href={`/services/${rec.id}`}
-                          onClick={() => setIsOpen(false)}
-                          className="btn btn-secondary btn-sm"
-                          style={{ padding: "0.25rem 0.6rem", fontSize: "0.75rem" }}
+                {/* Clarification Quick Chips */}
+                {Array.isArray(msg.clarificationOptions) &&
+                  msg.clarificationOptions.length > 0 && (
+                    <div className="mt-2 flex max-w-[92%] flex-wrap gap-1.5">
+                      {msg.clarificationOptions.map((opt) => (
+                        <button
+                          key={`${opt.field}-${opt.label}`}
+                          type="button"
+                          onClick={() => sendMessage(opt.value)}
+                          className="rounded-full border border-orange-300 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-100"
                         >
-                          Book Now
-                        </Link>
-                      </div>
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
-                  ))}
+                  )}
+
+                {/* Suggested Provider Cards */}
+                {Array.isArray(msg.suggestedProviders) &&
+                  msg.suggestedProviders.length > 0 && (
+                    <div className="mt-2 w-full space-y-2">
+                      {msg.suggestedProviders.map((prov) => (
+                        <div
+                          key={prov.serviceId}
+                          className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-bold text-slate-900">
+                                {prov.serviceName}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {prov.providerName}
+                              </p>
+                            </div>
+                            <span className="text-xs font-bold text-orange-600">
+                              {formatCurrency(prov.priceAmount)}
+                            </span>
+                          </div>
+                          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>
+                              ★ {Number(prov.ratingAverage || 0).toFixed(1)} (
+                              {prov.ratingCount || 0})
+                            </span>
+                            <div className="flex gap-1.5">
+                              <Link
+                                href={prov.links?.serviceDetails || `/services/${prov.serviceId}`}
+                                onClick={() => setIsOpen(false)}
+                                className="rounded-md border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Details
+                              </Link>
+                              <Link
+                                href={
+                                  prov.links?.bookNow ||
+                                  `/bookings/new?providerId=${encodeURIComponent(prov.providerId)}&serviceId=${encodeURIComponent(prov.serviceId)}`
+                                }
+                                onClick={() => setIsOpen(false)}
+                                className="rounded-md bg-orange-600 px-2.5 py-1 font-semibold text-white hover:bg-orange-700"
+                              >
+                                Book
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                {/* Quick Actions */}
+                {Array.isArray(msg.quickActions) && msg.quickActions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {msg.quickActions.map((act) => (
+                      <Link
+                        key={act.href}
+                        href={act.href}
+                        onClick={() => setIsOpen(false)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        {act.label} →
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {isProcessing && (
+              <div className="flex items-start">
+                <div className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-500">
+                  Thinking...
                 </div>
               </div>
             )}
           </div>
+
+          {/* Input Form */}
+          <form
+            onSubmit={handleSubmit}
+            className="flex items-center gap-2 border-t border-slate-200 bg-white p-3"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask for a service or help..."
+              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-orange-500"
+            />
+            <button
+              type="submit"
+              disabled={isProcessing || !input.trim()}
+              className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50"
+            >
+              Send
+            </button>
+          </form>
         </div>
       )}
     </>
