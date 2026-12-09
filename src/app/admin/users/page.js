@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { adminService } from "@/services/adminService";
 import { loadAdminPages } from "@/services/loadAdminPages";
+import { formatUserCode } from "@/utils/adminResourceCode";
 import ChangeStatusModal from "@/components/admin/ChangeStatusModal";
 import ManageProvidersSection from "@/components/admin/ManageProvidersSection";
 
@@ -62,9 +63,9 @@ export default function AdminUsersPage() {
           () => active
         );
         if (!active) return;
-        const mapped = users.map((u, idx) => ({
+        const mapped = users.map((u) => ({
           id: u._id || u.id,
-          code: `CU-${1001 + idx}`,
+          code: formatUserCode(u._id || u.id) || u._id || u.id,
           initials: getInitials(u.first_name, u.last_name),
           name: u.full_name || `${u.first_name || ""} ${u.last_name || ""}`.trim(),
           email: u.email,
@@ -410,6 +411,7 @@ export default function AdminUsersPage() {
                               <div>
                                 <div className="font-semibold text-[#0F172A]">{c.name}</div>
                                 <div className="text-xs text-[#64748B]">{c.email}</div>
+                                <div className="font-mono text-xs text-[#64748B]">{c.code}</div>
                               </div>
                             </div>
                           </td>
@@ -502,6 +504,7 @@ export default function AdminUsersPage() {
                 <div>
                   <p className="font-bold text-[#0F172A] text-base">{viewingUser.name}</p>
                   <p className="text-xs text-[#64748B]">{viewingUser.email}</p>
+                  <p className="font-mono text-xs text-[#64748B]">{viewingUser.code}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">

@@ -435,9 +435,9 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {formatMetric(summary.actionRequired.failedOrPendingPayments)} failed or pending payments
+                  {formatMetric(summary.actionRequired.failedOrPendingPayments)} checkout transactions need attention
                 </p>
-                <p className="text-xs text-[#64748B]">Needs reconciliation &amp; status check</p>
+                <p className="text-xs text-[#64748B]">Pending verification or failed</p>
               </div>
             </Link>
           </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
+import { getAuditResourceCode } from "@/utils/adminResourceCode";
 
 const OUTCOME_BADGE = {
   SUCCESS: "bg-[#DCFCE7] text-[#15803D]",
@@ -198,8 +199,10 @@ export default function AuditLogInspectModal({ log, onClose }) {
     (log.new_state && typeof log.new_state === "object" ? log.new_state.reason : null) ||
     (log.previous_state && typeof log.previous_state === "object" ? log.previous_state.reason : null) ||
     null;
+  const resourceCode = getAuditResourceCode(log);
+  const displayedResourceId = resourceCode || log.resource_id;
   const resourceText = log.resource_type
-    ? `${log.resource_type}${log.resource_id ? ` (${log.resource_id})` : ""}`
+    ? `${log.resource_type}${displayedResourceId ? ` (${displayedResourceId})` : ""}`
     : "Not available";
 
   return (
@@ -283,6 +286,9 @@ export default function AuditLogInspectModal({ log, onClose }) {
                 {log.resource_id && <CopyButton value={log.resource_id} label="Resource ID" />}
               </div>
               <p className="mt-1 break-all font-medium text-[#0F172A]">{resourceText}</p>
+              {resourceCode && (
+                <p className="mt-1 break-all font-mono text-[#64748B]">{log.resource_id}</p>
+              )}
             </div>
           </div>
 
