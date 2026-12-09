@@ -17,121 +17,107 @@ import {
   Clock
 } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
-import { adminService } from "@/services/adminService";
+import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
+import { formatMoney, getCustomerLabel, getServiceLabel } from "@/components/booking/bookingHelpers";
+import { apiClient } from "@/services/api";
 
+const PERIOD_LABELS = { "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
 const EMPTY_DASHBOARD = {
-  users: {
-    totalCustomers: 0,
-    totalProviders: 0,
-    suspendedUsers: 0,
-    pendingProviderVerifications: 0
-  },
-  services: {
-    activeServices: 0,
-    inactiveServices: 0,
-    activeCategories: 0
-  },
-  bookings: {
-    totalBookings: 0,
-    activeBookings: 0,
-    completedBookings: 0
-  },
-  actionRequired: {
-    pendingProviderVerifications: 0,
-    failedOrPendingPayments: 0,
-    pendingPayouts: 0,
-    openDisputes: 0
-  },
-  weeklyBookings: [
-    { day: "Mon", count: 0 },
-    { day: "Tue", count: 0 },
-    { day: "Wed", count: 0 },
-    { day: "Thu", count: 0 },
-    { day: "Fri", count: 0 },
-    { day: "Sat", count: 0 },
-    { day: "Sun", count: 0 }
-  ],
-  bookingStatusBreakdown: [
-    { label: "Completed", count: 0, color: "bg-[#15803D]" },
-    { label: "Confirmed", count: 0, color: "bg-[#F97316]" },
-    { label: "In Progress", count: 0, color: "bg-[#FDBA74]" },
-    { label: "Requested", count: 0, color: "bg-[#B45309]" },
-    { label: "Cancelled", count: 0, color: "bg-[#DC2626]" },
-    { label: "Disputed", count: 0, color: "bg-[#991B1B]" }
-  ],
+  users: {},
+  services: {},
+  bookings: {},
+  actionRequired: {},
+  bookingTrend: [],
+  bookingStatusBreakdown: [],
   recentBookings: [],
-  pendingProviders: [],
   recentAuditLogs: []
 };
 
-const BOOKING_STATUS_STYLES = {
-  Requested: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#B45309]" },
-  Confirmed: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
-  "In Progress": { pill: "bg-[#FFF7ED] text-[#EA580C]", dot: "bg-[#F97316]" },
-  Completed: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
-  Cancelled: { pill: "bg-[#FEE2E2] text-[#DC2626]", dot: "bg-[#DC2626]" },
-  Disputed: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#DC2626]" }
-};
+function normalizeDashboardSummary(data, period) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("The server returned an invalid dashboard summary.");
+  }
 
-function formatTimeAgo(dateString) {
+  const snapshot = {
+    ...EMPTY_DASHBOARD,
+    users: data.users ?? EMPTY_DASHBOARD.users,
+    services: data.services ?? EMPTY_DASHBOARD.services,
+    actionRequired: data.actionRequired ?? EMPTY_DASHBOARD.actionRequired
+  };
+
+  const hasPeriodReport = data.period?.key === period
+    && Array.isArray(data.bookingTrend)
+    && Array.isArray(data.bookingStatusBreakdown)
+    && Array.isArray(data.recentBookings)
+    && Array.isArray(data.recentAuditLogs);
+  if (!hasPeriodReport) return snapshot;
+
+  return {
+    ...snapshot,
+    period: data.period,
+    bookings: data.bookings ?? EMPTY_DASHBOARD.bookings,
+    bookingTrend: data.bookingTrend,
+    bookingStatusBreakdown: data.bookingStatusBreakdown,
+    recentBookings: data.recentBookings,
+    recentAuditLogs: data.recentAuditLogs
+  };
+}
+
+function formatTrendDate(date, monthly) {
+  const value = new Date(`${monthly ? `${date}-01` : date}T00:00:00Z`);
+  return value.toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    month: "short",
+    ...(monthly ? { year: "2-digit" } : { day: "numeric" })
+  });
+}
+
+function formatAuditTime(dateString) {
   if (!dateString) return "—";
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString("en-GB", {
+    timeZone: "Asia/Colombo",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
 }
 
 export default function AdminDashboardPage() {
   const [period, setPeriod] = useState("7d");
   const [summary, setSummary] = useState(EMPTY_DASHBOARD);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [approvingId, setApprovingId] = useState(null);
+
+  const loading = !error && summary === EMPTY_DASHBOARD;
+  const snapshotReady = !loading && !error;
+  const reportReady = snapshotReady && summary.period?.key === period;
 
   useEffect(() => {
     let active = true;
-    async function loadSummary() {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await adminService.getDashboardSummary();
-        if (!active || !res?.data) return;
-        const apiData = res.data;
-        setSummary((prev) => ({
-          ...prev,
-          users: apiData.users || prev.users,
-          services: apiData.services || prev.services,
-          bookings: apiData.bookings || prev.bookings,
-          actionRequired: apiData.actionRequired || prev.actionRequired,
-          bookingStatusBreakdown: [
-            { label: "Completed", count: apiData.bookings?.completedBookings ?? 0, color: "bg-[#15803D]" },
-            { label: "Active", count: apiData.bookings?.activeBookings ?? 0, color: "bg-[#F97316]" }
-          ],
-          recentAuditLogs: Array.isArray(apiData.recentAuditLogs)
-            ? apiData.recentAuditLogs.map((log) => ({
-                action: log.description || log.action,
-                actor_role: log.actor_role || "Administrator",
-                timeLabel: formatTimeAgo(log.logged_at)
-              }))
-            : []
-        }));
-      } catch (err) {
+    const query = new URLSearchParams({ period });
+    apiClient(`/admin/dashboard/summary?${query}`)
+      .then(({ data }) => {
+        if (active) setSummary(normalizeDashboardSummary(data, period));
+      })
+      .catch((err) => {
         if (active) {
           setError(err.message || "Failed to load dashboard summary.");
           setSummary(EMPTY_DASHBOARD);
         }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    loadSummary();
-    return () => {
-      active = false;
-    };
+      });
+    return () => { active = false; };
   }, [period]);
 
+  function formatMetric(value) {
+    return snapshotReady ? (value?.toLocaleString() ?? "\u2014") : "\u2014";
+  }
+
   const handleExportReport = () => {
+    if (!reportReady) return;
     const blob = new Blob(
-      [JSON.stringify({ period, generatedAt: new Date().toISOString(), ...summary }, null, 2)],
+      [JSON.stringify({ generatedAt: new Date().toISOString(), ...summary }, null, 2)],
       { type: "application/json" }
     );
     const url = URL.createObjectURL(blob);
@@ -142,33 +128,7 @@ export default function AdminDashboardPage() {
     URL.revokeObjectURL(url);
   };
 
-  const handleQuickApprove = async (providerId) => {
-    setApprovingId(providerId);
-    try {
-      await adminService.reviewProviderVerification(
-        providerId,
-        "Verified",
-        "Quick approved from Admin Dashboard"
-      );
-      setSummary((prev) => ({
-        ...prev,
-        pendingProviders: prev.pendingProviders.filter((p) => p.id !== providerId),
-        actionRequired: {
-          ...prev.actionRequired,
-          pendingProviderVerifications: Math.max(
-            0,
-            prev.actionRequired.pendingProviderVerifications - 1
-          )
-        }
-      }));
-    } catch (err) {
-      setError(err.message || "Failed to approve provider.");
-    } finally {
-      setApprovingId(null);
-    }
-  };
-
-  const maxWeekly = Math.max(...summary.weeklyBookings.map((d) => d.count), 1);
+  const maxTrendCount = Math.max(...summary.bookingTrend.map((d) => d.count), 1);
   const totalStatusCount = Math.max(
     summary.bookingStatusBreakdown.reduce((acc, item) => acc + item.count, 0),
     1
@@ -197,12 +157,10 @@ export default function AdminDashboardPage() {
             <select
               aria-label="Select time period"
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              onChange={(e) => { setError(""); setSummary(EMPTY_DASHBOARD); setPeriod(e.target.value); }}
               className="appearance-none bg-white border border-[#E2E8F0] text-[#0F172A] text-sm font-medium rounded-xl pl-3.5 pr-9 py-2.5 shadow-sm focus:outline-none focus:border-[#F97316]"
             >
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="all">All time</option>
+              {Object.entries(PERIOD_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
             <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
           </div>
@@ -210,7 +168,8 @@ export default function AdminDashboardPage() {
           <button
             type="button"
             onClick={handleExportReport}
-            className="inline-flex items-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-semibold rounded-xl px-4 py-2.5 shadow-sm transition-colors cursor-pointer"
+            disabled={!reportReady}
+            className="inline-flex items-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-semibold rounded-xl px-4 py-2.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             Export report
@@ -224,58 +183,62 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {snapshotReady && !reportReady && (
+        <p role="status" className="rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm text-[#9A3412]">
+          The connected backend did not return data for this period. Update or restart the backend and reload the dashboard.
+        </p>
+      )}
+
       {/* KPI Grid (8 Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           title="Total Customers"
-          value={loading ? "—" : summary.users.totalCustomers.toLocaleString()}
+          value={formatMetric(summary.users.totalCustomers)}
           change="Registered customer accounts"
           changeTone="neutral"
           icon={Users}
         />
         <StatCard
           title="Active Providers"
-          value={loading ? "—" : summary.users.totalProviders.toLocaleString()}
-          change={`${summary.users.suspendedUsers} suspended accounts`}
-          changeTone="neutral"
+          value={formatMetric(summary.users.activeProviders)}
           icon={Briefcase}
         />
         <StatCard
           title="Active Services"
-          value={loading ? "—" : summary.services.activeServices.toLocaleString()}
-          change={`${summary.services.activeCategories} active categories`}
+          value={formatMetric(summary.services.activeServices)}
+          change={snapshotReady && typeof summary.services.activeCategories === "number" ? `${summary.services.activeCategories} active categories` : undefined}
           changeTone="neutral"
           icon={Layers}
         />
         <StatCard
           title="Total Bookings"
-          value={loading ? "—" : summary.bookings.totalBookings.toLocaleString()}
-          change={`${summary.bookings.activeBookings.toLocaleString()} currently active`}
+          value={formatMetric(summary.bookings.totalBookings)}
+          change={reportReady ? `${formatMetric(summary.bookings.activeBookings)} currently active · ${PERIOD_LABELS[period]}` : undefined}
           icon={CalendarCheck}
         />
         <StatCard
           title="Completed Bookings"
-          value={loading ? "—" : summary.bookings.completedBookings.toLocaleString()}
-          change="Total completed services"
+          value={formatMetric(summary.bookings.completedBookings)}
+          change="Requested in the selected period and now completed"
           icon={CreditCard}
         />
         <StatCard
           title="Inactive Services"
-          value={loading ? "—" : summary.services.inactiveServices.toLocaleString()}
+          value={formatMetric(summary.services.inactiveServices)}
           change="Paused or archived"
           changeTone="neutral"
           icon={Percent}
         />
         <StatCard
           title="Open Disputes"
-          value={loading ? "—" : summary.actionRequired.openDisputes.toLocaleString()}
+          value={formatMetric(summary.actionRequired.openDisputes)}
           change="Requires admin review"
           changeTone="danger"
           icon={AlertTriangle}
         />
         <StatCard
           title="Pending Payouts"
-          value={loading ? "—" : summary.actionRequired.pendingPayouts.toLocaleString()}
+          value={formatMetric(summary.actionRequired.pendingPayouts)}
           change="Awaiting approval"
           changeTone="warning"
           icon={BadgeDollarSign}
@@ -284,22 +247,25 @@ export default function AdminDashboardPage() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Bookings this week */}
+        {/* Booking trend */}
         <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
           <div className="flex items-start justify-between mb-6">
             <div>
-              <h2 className="text-base font-semibold text-[#0F172A]">Bookings this week</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Total bookings created per day</p>
+              <h2 className="text-base font-semibold text-[#0F172A]">Booking trend</h2>
+              <p className="text-xs text-[#64748B] mt-0.5">{period === "all" ? "Booking requests per month" : "Booking requests per day"} · {PERIOD_LABELS[period]}</p>
             </div>
           </div>
 
-          <div className="h-52 flex items-end justify-between gap-3 pt-4">
-            {summary.weeklyBookings.map((item) => {
+          {loading && <p role="status" className="text-sm text-[#64748B]">Loading booking trend...</p>}
+          {reportReady && summary.bookingTrend.length === 0 && <p className="text-sm text-[#64748B]">No bookings in this period.</p>}
+          <div className="flex items-end gap-3 overflow-x-auto pt-4">
+            {summary.bookingTrend.map((item) => {
+              const label = formatTrendDate(item.date, period === "all");
               const heightPct =
-                item.count === 0 ? 8 : Math.max(12, Math.round((item.count / maxWeekly) * 100));
-              const isPeak = item.count > 0 && item.count === maxWeekly;
+                item.count === 0 ? 8 : Math.max(12, Math.round((item.count / maxTrendCount) * 100));
+              const isPeak = item.count > 0 && item.count === maxTrendCount;
               return (
-                <div key={item.day} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
+                <div key={item.date} title={`${label}: ${item.count} bookings`} className="flex min-w-10 flex-1 flex-col items-center gap-2 h-44 justify-end group">
                   <span className="text-[11px] font-semibold text-[#64748B] opacity-0 group-hover:opacity-100 transition-opacity">
                     {item.count}
                   </span>
@@ -315,7 +281,7 @@ export default function AdminDashboardPage() {
                       }`}
                     />
                   </div>
-                  <span className="text-xs font-medium text-[#64748B]">{item.day}</span>
+                  <span className="text-xs font-medium text-[#64748B]">{label}</span>
                 </div>
               );
             })}
@@ -326,7 +292,7 @@ export default function AdminDashboardPage() {
         <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-base font-semibold text-[#0F172A]">Booking status</h2>
-            <span className="text-xs font-medium text-[#64748B]">All time</span>
+            <span className="text-xs font-medium text-[#64748B]">{PERIOD_LABELS[period]}</span>
           </div>
 
           <div className="space-y-3.5">
@@ -334,9 +300,9 @@ export default function AdminDashboardPage() {
               const widthPct =
                 row.count === 0 ? 0 : Math.max(4, Math.round((row.count / totalStatusCount) * 100));
               return (
-                <div key={row.label} className="space-y-1.5">
+                <div key={row.status} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#0F172A]">{row.label}</span>
+                    <span className="font-medium text-[#0F172A]">{row.status}</span>
                     <span className="font-semibold text-[#64748B]">
                       {row.count.toLocaleString()}
                     </span>
@@ -344,7 +310,7 @@ export default function AdminDashboardPage() {
                   <div className="w-full h-2 rounded-full bg-[#FFF7ED] overflow-hidden">
                     <div
                       style={{ width: `${widthPct}%` }}
-                      className={`h-full rounded-full ${row.color}`}
+                      className="h-full rounded-full bg-[#F97316]"
                     />
                   </div>
                 </div>
@@ -368,9 +334,11 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
 
-          {summary.recentBookings.length === 0 ? (
+          {loading ? (
+            <p role="status" className="text-sm text-[#64748B]">Loading bookings...</p>
+          ) : !reportReady ? null : summary.recentBookings.length === 0 ? (
             <p className="py-10 text-center text-sm text-[#64748B]">
-              No recent bookings to display yet.
+              No recent bookings in this period.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -385,32 +353,15 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] text-sm">
-                  {summary.recentBookings.map((b) => {
-                    const badge = BOOKING_STATUS_STYLES[b.status] || {
-                      pill: "bg-[#FFF7ED] text-[#0F172A]",
-                      dot: "bg-[#64748B]"
-                    };
-                    return (
-                      <tr key={b.ref} className="hover:bg-[#FFF7ED]/50 transition-colors">
-                        <td className="py-3 pr-3 font-semibold text-[#0F172A] whitespace-nowrap">
-                          {b.ref}
-                        </td>
-                        <td className="py-3 px-3 text-[#0F172A] whitespace-nowrap">{b.customer}</td>
-                        <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">{b.service}</td>
-                        <td className="py-3 px-3 font-medium text-[#0F172A] whitespace-nowrap">
-                          {b.amount}
-                        </td>
-                        <td className="py-3 pl-3 text-right whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${badge.pill}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                            {b.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {summary.recentBookings.map((booking) => (
+                    <tr key={booking.id || booking.booking_reference} className="hover:bg-[#FFF7ED]/50">
+                      <td className="py-3 pr-3 font-semibold whitespace-nowrap">{booking.booking_reference}</td>
+                      <td className="py-3 px-3 whitespace-nowrap">{getCustomerLabel(booking)}</td>
+                      <td className="py-3 px-3 whitespace-nowrap">{getServiceLabel(booking)}</td>
+                      <td className="py-3 px-3 whitespace-nowrap">{formatMoney(booking.total_amount, booking.currency)}</td>
+                      <td className="py-3 pl-3 text-right whitespace-nowrap"><BookingStatusBadge status={booking.booking_status} /></td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -439,14 +390,14 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.openDisputes} open disputes
+                  {formatMetric(summary.actionRequired.openDisputes)} open disputes
                 </p>
                 <p className="text-xs text-[#64748B]">Awaiting admin investigation &amp; resolution</p>
               </div>
             </Link>
 
             <Link
-              href="/admin/users"
+              href="/admin/providers"
               className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FFF7ED] border border-[#FFEDD5] hover:border-[#FDBA74] transition-colors"
             >
               <span className="w-8 h-8 rounded-lg bg-white text-[#F97316] flex items-center justify-center shrink-0 border border-[#E2E8F0]">
@@ -454,7 +405,7 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.pendingProviderVerifications} provider verifications
+                  {formatMetric(summary.actionRequired.pendingProviderVerifications)} provider verifications
                 </p>
                 <p className="text-xs text-[#64748B]">Pending document &amp; profile approval</p>
               </div>
@@ -469,7 +420,7 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.pendingPayouts} payouts pending approval
+                  {formatMetric(summary.actionRequired.pendingPayouts)} payouts pending approval
                 </p>
                 <p className="text-xs text-[#64748B]">Review eligible provider payout requests</p>
               </div>
@@ -484,7 +435,7 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.failedOrPendingPayments} failed or pending payments
+                  {formatMetric(summary.actionRequired.failedOrPendingPayments)} failed or pending payments
                 </p>
                 <p className="text-xs text-[#64748B]">Needs reconciliation &amp; status check</p>
               </div>
@@ -502,46 +453,19 @@ export default function AdminDashboardPage() {
               Pending provider verifications
             </h2>
             <Link
-              href="/admin/users"
+              href="/admin/providers"
               className="px-3 py-1 rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#EA580C] text-xs font-semibold transition-colors"
             >
               Review
             </Link>
           </div>
 
-          {summary.pendingProviders.length === 0 ? (
+          {!loading && !error && (
             <p className="text-sm text-[#64748B] py-6 text-center">
-              No pending provider verifications in the queue.
+              {summary.actionRequired.pendingProviderVerifications > 0
+                ? `${formatMetric(summary.actionRequired.pendingProviderVerifications)} applications ready for document review.`
+                : "No applications are ready for document review."}
             </p>
-          ) : (
-            <div className="divide-y divide-[#E2E8F0]">
-              {summary.pendingProviders.map((prov) => (
-                <div
-                  key={prov.id}
-                  className="py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-9 h-9 rounded-full bg-[#FFEDD5] text-[#EA580C] text-xs font-bold flex items-center justify-center shrink-0">
-                      {prov.initials}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0F172A] truncate">
-                        {prov.name}
-                      </p>
-                      <p className="text-xs text-[#64748B] truncate">{prov.meta}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={approvingId === prov.id}
-                    onClick={() => handleQuickApprove(prov.id)}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#F97316] hover:bg-[#FFF7ED] text-xs font-semibold text-[#0F172A] hover:text-[#EA580C] transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-                  >
-                    {approvingId === prov.id ? "Approving..." : "Approve"}
-                  </button>
-                </div>
-              ))}
-            </div>
           )}
         </div>
 
@@ -557,21 +481,23 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
 
-          {summary.recentAuditLogs.length === 0 ? (
+          {loading ? (
+            <p role="status" className="text-sm text-[#64748B]">Loading activity...</p>
+          ) : !reportReady ? null : summary.recentAuditLogs.length === 0 ? (
             <p className="text-sm text-[#64748B] py-6 text-center">
-              No recent admin activity recorded yet.
+              No administrative activity in this period.
             </p>
           ) : (
             <div className="divide-y divide-[#E2E8F0]">
               {summary.recentAuditLogs.map((log, idx) => (
                 <div key={`${log.action}-${idx}`} className="py-3 flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#0F172A] truncate">{log.action}</p>
-                    <p className="text-xs text-[#64748B] mt-0.5">by {log.actor_role}</p>
+                    <p className="text-sm font-medium text-[#0F172A] truncate">{log.description || log.action}</p>
+                    <p className="text-xs text-[#64748B] mt-0.5">by {log.actor_role || "Administrator"}</p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs text-[#64748B] shrink-0">
                     <Clock className="w-3 h-3" />
-                    {log.timeLabel}
+                    {formatAuditTime(log.logged_at)}
                   </span>
                 </div>
               ))}

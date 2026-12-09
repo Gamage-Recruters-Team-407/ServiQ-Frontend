@@ -18,16 +18,6 @@ export const adminService = {
       method: "PATCH",
       body: { verification_status, reason }
     }),
-  updateCategoryStatus: (categoryId, status, reason = "") =>
-    apiClient(`/admin/categories/${categoryId}/status`, {
-      method: "PATCH",
-      body: { status, ...(reason ? { reason } : {}) }
-    }),
-  updateServiceStatus: (serviceId, status, reason = "") =>
-    apiClient(`/admin/services/${serviceId}/status`, {
-      method: "PATCH",
-      body: { status, ...(reason ? { reason } : {}) }
-    }),
   getCommissionRules: () => apiClient("/admin/commission-rules"),
   createCommissionRule: (ruleData) =>
     apiClient("/admin/commission-rules", {
@@ -44,5 +34,23 @@ export const adminService = {
   getAuditLogs: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return apiClient(`/admin/audit-logs${query ? `?${query}` : ""}`);
-  }
+  },
+  getServices: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/admin/services${query ? `?${query}` : ""}`);
+  },
+  updateServiceStatus: (serviceId, status, reason) =>
+    apiClient(`/admin/services/${serviceId}/status`, {
+      method: "PATCH",
+      body: { status, reason }
+    }),
+  getCategories: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/admin/categories${query ? `?${query}` : ""}`);
+  },
+  updateCategoryStatus: (categoryId, status, reason) =>
+    apiClient(`/admin/categories/${categoryId}/status`, {
+      method: "PATCH",
+      body: { status, reason }
+    })
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X, Info } from "lucide-react";
 
 const CUSTOMER_STATUS_OPTIONS = [
@@ -35,19 +35,19 @@ const PROVIDER_STATUS_OPTIONS = [
     value: "Active",
     label: "Active",
     dot: "bg-[#15803D]",
-    description: "Visible in search and can receive bookings."
+    description: "Allows account sign-in. Provider verification is required."
   },
   {
     value: "Inactive",
     label: "Inactive",
     dot: "bg-[#64748B]",
-    description: "Hidden from search; provider can reactivate."
+    description: "Blocks sign-in until the account is reactivated."
   },
   {
     value: "Restricted",
     label: "Restricted",
     dot: "bg-[#B45309]",
-    description: "Can sign in but receives no new bookings."
+    description: "Blocks sign-in while the account is restricted."
   },
   {
     value: "Suspended",
@@ -66,37 +66,28 @@ const STATUS_BADGE = {
   "Pending Verification": { pill: "bg-[#FFEDD5] text-[#EA580C]", dot: "bg-[#F97316]" }
 };
 
-export default function ChangeStatusModal({
-  isOpen,
+export default function ChangeStatusModal({ isOpen, user, ...props }) {
+  if (!isOpen || !user) return null;
+  return <StatusForm key={`${user.id}:${user.status}`} user={user} {...props} />;
+}
+
+function StatusForm({
   user,
   entityType = "customer",
   onClose,
   onConfirm,
   submitting = false
 }) {
-  const [selectedStatus, setSelectedStatus] = useState("Suspended");
+  const isProvider = entityType === "provider";
+  const canActivate = !isProvider || user.verification === "Verified";
+  const [selectedStatus, setSelectedStatus] = useState(
+    user.status === "Suspended" ? (canActivate ? "Active" : "Restricted") : "Suspended"
+  );
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [notifyEmail, setNotifyEmail] = useState(true);
-  const [upcomingBookingsAction, setUpcomingBookingsAction] = useState(
-    "Keep and let provider complete them"
-  );
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (isOpen && user) {
-      setSelectedStatus(user.status === "Suspended" ? "Active" : "Suspended");
-      setReason("");
-      setNotes("");
-      setNotifyEmail(true);
-      setUpcomingBookingsAction("Keep and let provider complete them");
-      setError("");
-    }
-  }, [isOpen, user]);
-
-  if (!isOpen || !user) return null;
-
-  const isProvider = entityType === "provider";
   const entityLabel = isProvider ? "provider" : "customer";
   const statusOptions = isProvider ? PROVIDER_STATUS_OPTIONS : CUSTOMER_STATUS_OPTIONS;
   const currentBadge = STATUS_BADGE[user.status] || STATUS_BADGE.Active;
@@ -113,12 +104,15 @@ export default function ChangeStatusModal({
     const fullReason = notes.trim()
       ? `${trimmedReason} — ${notes.trim()}`
       : trimmedReason;
+    if (fullReason.length > 500) {
+      setError("Reason and notes together must be 500 characters or fewer.");
+      return;
+    }
     await onConfirm({
       userId: user.userId || user.id,
       status: selectedStatus,
       reason: fullReason,
-      notifyEmail,
-      upcomingBookingsAction: isProvider ? upcomingBookingsAction : undefined
+      ...(!isProvider && { notifyEmail })
     });
   };
 
@@ -190,11 +184,12 @@ export default function ChangeStatusModal({
               {statusOptions.map((opt) => {
                 const isCurrent = user.status === opt.value;
                 const isSelected = selectedStatus === opt.value;
+                const requiresVerification = opt.value === "Active" && !canActivate;
                 return (
                   <button
                     key={opt.value}
                     type="button"
-                    disabled={isCurrent}
+                    disabled={isCurrent || requiresVerification || submitting}
                     onClick={() => setSelectedStatus(opt.value)}
                     className={`text-left p-3 rounded-xl border transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                       isSelected
@@ -209,7 +204,7 @@ export default function ChangeStatusModal({
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-[#64748B] leading-snug">
-                      {opt.description}
+                      {requiresVerification ? "Verify this provider before activation." : opt.description}
                     </p>
                   </button>
                 );
@@ -245,39 +240,16 @@ export default function ChangeStatusModal({
             />
           </div>
 
-          {/* Email notification checkbox */}
-          <label className="flex items-center gap-2.5 text-sm text-[#0F172A] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={notifyEmail}
-              onChange={(e) => setNotifyEmail(e.target.checked)}
-              className="w-4 h-4 accent-[#F97316] rounded"
-            />
-            Notify the {entityLabel} by email about this change
-          </label>
-
-          {/* Upcoming bookings (provider only) */}
-          {isProvider && (
-            <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                Upcoming bookings{" "}
-                <span className="text-[#64748B] font-normal">
-                  ({user.upcomingBookings ?? 4} affected)
-                </span>
-              </label>
-              <select
-                value={upcomingBookingsAction}
-                onChange={(e) => setUpcomingBookingsAction(e.target.value)}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
-              >
-                <option value="Keep and let provider complete them">
-                  Keep and let provider complete them
-                </option>
-                <option value="Cancel and notify affected customers">
-                  Cancel and notify affected customers
-                </option>
-              </select>
-            </div>
+          {!isProvider && (
+            <label className="flex items-center gap-2.5 text-sm text-[#0F172A] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={notifyEmail}
+                onChange={(e) => setNotifyEmail(e.target.checked)}
+                className="w-4 h-4 accent-[#F97316] rounded"
+              />
+              Notify the customer by email about this change
+            </label>
           )}
 
           {/* Info notice */}
@@ -285,9 +257,7 @@ export default function ChangeStatusModal({
             <Info className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5" />
             <span>
               {isProvider
-                ? selectedStatus === "Suspended"
-                  ? "The provider is removed from search results and cannot log in. Earnings and payouts are preserved."
-                  : "Provider earnings, payouts, and historical bookings are always preserved."
+                ? "This changes account access. Existing bookings, earnings, and payouts are preserved."
                 : selectedStatus === "Suspended"
                 ? "The customer will be signed out and cannot log in. Existing bookings and financial records are preserved."
                 : "Existing bookings and financial records are always preserved in the marketplace audit trail."}

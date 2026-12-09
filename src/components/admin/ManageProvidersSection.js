@@ -15,8 +15,11 @@ import {
 import StatCard from "@/components/admin/StatCard";
 import ChangeStatusModal from "@/components/admin/ChangeStatusModal";
 import { adminService } from "@/services/adminService";
+import { apiClient } from "@/services/api";
+import { providerService } from "@/services/providerService";
 
 const VERIFICATION_BADGE = {
+  "Not Submitted": { pill: "bg-[#F1F5F9] text-[#64748B]", dot: "bg-[#64748B]" },
   Pending: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#F97316]" },
   "Under Review": { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#F97316]" },
   Verified: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
@@ -36,7 +39,11 @@ function getInitials(firstName = "", lastName = "") {
 }
 
 export default function ManageProvidersSection({ onToast }) {
-  const [providers, setProviders] = useState([]);
+  const [providerRecords, setProviderRecords] = useState([]);
+  const [categoryNames, setCategoryNames] = useState({});
+  const [categoryNamesError, setCategoryNamesError] = useState(false);
+  const [bookingCounts, setBookingCounts] = useState(null);
+  const [bookingCountsError, setBookingCountsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [subTab, setSubTab] = useState("All");
@@ -69,35 +76,36 @@ export default function ManageProvidersSection({ onToast }) {
       setLoading(true);
       setError("");
       try {
-        const res = await adminService.getUsers({ role: "Service Provider", limit: 100 });
-        if (!active || !Array.isArray(res?.data)) return;
-        const mapped = res.data.map((u, idx) => ({
-          id: u._id || u.id,
-          userId: u._id || u.id,
-          code: `PR-${201 + idx}`,
-          initials: getInitials(u.first_name, u.last_name),
-          name: u.full_name || `${u.first_name || ""} ${u.last_name || ""}`.trim(),
-          city: u.city || "Sri Lanka",
-          type: u.provider_type || "Individual",
-          category: u.category || "General",
-          rating: u.rating_average ?? 0,
-          bookings: u.bookings_count ?? 0,
-          verification: u.verification_status || "Pending",
-          status: u.account_status || "Pending",
-          waitingDays: 0,
-          appliedLabel: "pending review",
-          experience: "—",
-          email: u.email,
-          phone: u.phone_number || "—",
+        const firstPage = await providerService.listProviders({ limit: 50 });
+        const items = [...firstPage.items];
+        for (let page = 2; active && page <= firstPage.total_pages; page += 1) {
+          const result = await providerService.listProviders({ page, limit: 50 });
+          items.push(...result.items);
+        }
+        if (!active) return;
+        const mapped = Array.from(new Map(items.map((item) => [item.id, item])).values()).map((item) => ({
+          id: item.id,
+          code: `PR-${item.id.slice(-6).toUpperCase()}`,
+          initials: getInitials(...(item.name || "").split(/\s+/, 2)),
+          name: item.name || item.email || "Provider",
+          city: item.city || "\u2014",
+          type: item.provider_type,
+          rating: item.rating_average ?? "\u2014",
+          verification: item.verification_status,
+          status: item.account_status,
+          profileLoaded: false,
+          experience: "\u2014",
+          email: item.email,
+          phone: "\u2014",
           skills: [],
           bio: "",
           documents: []
         }));
-        setProviders(mapped);
+        setProviderRecords(mapped);
       } catch (err) {
         if (active) {
           setError(err.message || "Failed to load providers.");
-          setProviders([]);
+          setProviderRecords([]);
         }
       } finally {
         if (active) setLoading(false);
@@ -108,6 +116,34 @@ export default function ManageProvidersSection({ onToast }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiClient("/admin/provider-booking-counts")
+      .then(({ data }) => {
+        if (active) setBookingCounts(data);
+      })
+      .catch(() => {
+        if (active) setBookingCountsError(true);
+      });
+
+    apiClient("/admin/provider-category-names")
+      .then(({ data }) => {
+        if (active) setCategoryNames(data);
+      })
+      .catch(() => {
+        if (active) setCategoryNamesError(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const providers = useMemo(() => providerRecords.map((provider) => {
+    const names = categoryNames[provider.id] ?? [];
+    return { ...provider, categoryNames: names, category: names.join(", ") || "\u2014" };
+  }), [providerRecords, categoryNames]);
 
   const counts = useMemo(() => {
     return {
@@ -121,8 +157,8 @@ export default function ManageProvidersSection({ onToast }) {
   }, [providers]);
 
   const categories = useMemo(() => {
-    const set = new Set(providers.map((p) => p.category).filter(Boolean));
-    return ["All", ...Array.from(set)];
+    const names = new Set(providers.flatMap((provider) => provider.categoryNames));
+    return ["All", ...Array.from(names).sort((a, b) => a.localeCompare(b))];
   }, [providers]);
 
   const filteredProviders = useMemo(() => {
@@ -131,7 +167,7 @@ export default function ManageProvidersSection({ onToast }) {
       if (subTab === "Individual" && p.type !== "Individual") return false;
       if (subTab === "Business" && p.type !== "Business") return false;
       if (statusFilter !== "All" && p.status !== statusFilter) return false;
-      if (categoryFilter !== "All" && p.category !== categoryFilter) return false;
+      if (categoryFilter !== "All" && !p.categoryNames.includes(categoryFilter)) return false;
       if (q) {
         const match =
           p.name.toLowerCase().includes(q) ||
@@ -149,7 +185,7 @@ export default function ManageProvidersSection({ onToast }) {
 
   const pendingQueue = useMemo(() => {
     const q = queueSearch.trim().toLowerCase();
-    return providers
+    const queue = providers
       .filter((p) => p.verification === "Pending" || p.verification === "Under Review")
       .filter((p) => (queueTypeFilter === "All" ? true : p.type === queueTypeFilter))
       .filter((p) => {
@@ -159,17 +195,77 @@ export default function ManageProvidersSection({ onToast }) {
           p.category.toLowerCase().includes(q) ||
           p.city.toLowerCase().includes(q)
         );
-      })
-      .sort((a, b) =>
-        queueSort === "oldest" ? b.waitingDays - a.waitingDays : a.waitingDays - b.waitingDays
-      );
+      });
+    return queueSort === "oldest" ? queue.reverse() : queue;
   }, [providers, queueSearch, queueTypeFilter, queueSort]);
 
   const selectedPending =
     pendingQueue.find((p) => p.id === selectedQueueId) || pendingQueue[0] || null;
 
+  const profileTarget = viewingProvider || (subTab === "Pending verification" ? selectedPending : null);
+  const profileTargetId = profileTarget?.id;
+  const profileLoaded = profileTarget?.profileLoaded;
+
+  useEffect(() => {
+    if (!profileTargetId || profileLoaded) return;
+
+    let active = true;
+    providerService
+      .getProviderDetail(profileTargetId)
+      .then((profile) => {
+        if (!active) return;
+        const years = profile.years_of_experience;
+        const patch = {
+          profileLoaded: true,
+          type: profile.provider_type,
+          city: profile.city || "\u2014",
+          experience: years == null ? "\u2014" : `${years} ${years === 1 ? "year" : "years"}`,
+          bio: profile.bio || "",
+          phone: profile.phone_number || "\u2014",
+          verification: profile.verification_status,
+          status: profile.account_status,
+          rating: profile.rating_average ?? "\u2014",
+          documents: (profile.documents || []).map((doc) => ({
+            id: doc.id,
+            name: doc.label || doc.document_type,
+            uploaded: doc.uploaded_at
+              ? new Date(doc.uploaded_at).toLocaleDateString("en-GB")
+              : "\u2014",
+            state: "pending"
+          }))
+        };
+
+        setProviderRecords((prev) =>
+          prev.map((p) => (p.id === profileTargetId ? { ...p, ...patch } : p))
+        );
+        setViewingProvider((prev) =>
+          prev && prev.id === profileTargetId ? { ...prev, ...patch } : prev
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        const message = err.message || "Failed to load provider details.";
+        setError(message);
+        setViewingProvider((prev) =>
+          prev?.id === profileTargetId ? { ...prev, documentError: message } : prev
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [profileTargetId, profileLoaded]);
+
+  const handleOpenDocument = async (providerId, documentId) => {
+    try {
+      await providerService.openDocument(providerId, documentId);
+    } catch (err) {
+      onToast(err.message || "Unable to open document.");
+    }
+  };
+
   const handleSelectQueueProvider = (prov) => {
-    setSelectedQueueId(prov.id);
+    setSelectedQueueId(prov?.id ?? null);
     setDocDecisions({});
     setChecklist({ identity: false, qualification: false, contact: false });
     setInternalNote("");
@@ -179,52 +275,35 @@ export default function ManageProvidersSection({ onToast }) {
     setDocDecisions((prev) => ({ ...prev, [docId]: state }));
   };
 
+  const canReview = Boolean(selectedPending?.profileLoaded && selectedPending.documents.length > 0);
   const allDocsMarkedValid = selectedPending
     ? selectedPending.documents.every(
         (d) => (docDecisions[d.id] ?? d.state) === "valid"
       )
     : false;
   const allChecksTicked = checklist.identity && checklist.qualification && checklist.contact;
-  const canApprove = Boolean(selectedPending && allDocsMarkedValid && allChecksTicked);
+  const canApprove = Boolean(canReview && allDocsMarkedValid && allChecksTicked);
 
-  const handleVerificationDecision = async (decision) => {
-    if (!selectedPending) return;
-    const reasonText =
-      internalNote.trim() ||
-      (decision === "Verified"
-        ? "All verification documents and checklist items approved"
-        : decision === "Rejected"
-        ? "Verification requirements not met"
-        : "Additional verification information requested");
+  const handleVerificationDecision = async (action) => {
+    if (!canReview || submittingReview || (action === "approve" && !canApprove)) return;
+    const reason = internalNote.trim();
+    if (action === "reject" && reason.length < 3) {
+      onToast("Enter a reason of at least 3 characters so the provider knows what to fix.");
+      return;
+    }
 
     setSubmittingReview(true);
     try {
-      await adminService.reviewProviderVerification(
-        selectedPending.id,
-        decision,
-        reasonText
+      const result = await providerService.reviewVerification(selectedPending.id, { action, reason });
+      setProviderRecords((prev) =>
+        prev.map((provider) => provider.id === selectedPending.id
+          ? { ...provider, verification: result.verification_status, status: result.account_status }
+          : provider)
       );
 
-      setProviders((prev) =>
-        prev.map((p) => {
-          if (p.id !== selectedPending.id) return p;
-          if (decision === "Verified") {
-            return { ...p, verification: "Verified", status: "Active" };
-          }
-          if (decision === "Rejected") {
-            return { ...p, verification: "Rejected", status: "Restricted" };
-          }
-          return { ...p, verification: "Under Review" };
-        })
-      );
-
-      onToast(
-        decision === "Verified"
-          ? `${selectedPending.name} verified and activated.`
-          : decision === "Rejected"
-          ? `${selectedPending.name} verification rejected.`
-          : `Requested more info from ${selectedPending.name}.`
-      );
+      onToast(action === "approve"
+        ? `${selectedPending.name} verified.`
+        : `${selectedPending.name} verification rejected.`);
       setDocDecisions({});
       setChecklist({ identity: false, qualification: false, contact: false });
       setInternalNote("");
@@ -235,12 +314,14 @@ export default function ManageProvidersSection({ onToast }) {
     }
   };
 
-  const handleConfirmProviderStatus = async ({ userId, status, reason }) => {
+  const handleConfirmProviderStatus = async ({ status, reason }) => {
+    const providerId = statusModalProvider.id;
     setSubmittingStatus(true);
     try {
-      await adminService.updateUserStatus(userId, status, reason);
-      setProviders((prev) =>
-        prev.map((p) => (p.userId === userId || p.id === userId ? { ...p, status } : p))
+      const provider = await providerService.getProviderDetail(providerId);
+      const response = await adminService.updateUserStatus(provider.user_id, status, reason);
+      setProviderRecords((prev) =>
+        prev.map((p) => (p.id === providerId ? { ...p, status: response.data.account_status } : p))
       );
       setStatusModalProvider(null);
       onToast(`Provider status updated to ${status}.`);
@@ -261,7 +342,7 @@ export default function ManageProvidersSection({ onToast }) {
           <div>
             <button
               type="button"
-              onClick={() => setSubTab("All")}
+              onClick={() => { handleSelectQueueProvider(null); setSubTab("All"); }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F97316] hover:text-[#EA580C] cursor-pointer mb-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -285,6 +366,8 @@ export default function ManageProvidersSection({ onToast }) {
             <option value="newest">Newest first</option>
           </select>
         </div>
+
+        {error && <p role="alert" className="text-sm text-[#DC2626]">{error}</p>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
@@ -383,9 +466,6 @@ export default function ManageProvidersSection({ onToast }) {
                           </p>
                         </div>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#B45309] shrink-0">
-                        {prov.waitingDays}d waiting
-                      </span>
                     </button>
                   );
                 })
@@ -410,8 +490,7 @@ export default function ManageProvidersSection({ onToast }) {
                         {selectedPending.name}
                       </h3>
                       <p className="text-xs text-[#64748B]">
-                        {selectedPending.code} · {selectedPending.type} provider ·{" "}
-                        {selectedPending.appliedLabel}
+                        {selectedPending.code} · {selectedPending.type} provider
                       </p>
                       <span className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFEDD5] text-[#B45309] text-[11px] font-semibold">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]" />
@@ -425,16 +504,8 @@ export default function ManageProvidersSection({ onToast }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={submittingReview}
-                      onClick={() => handleVerificationDecision("Under Review")}
-                      className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#FFF7ED] text-xs font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
-                    >
-                      Request info
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submittingReview}
-                      onClick={() => handleVerificationDecision("Rejected")}
+                      disabled={!canReview || submittingReview}
+                      onClick={() => handleVerificationDecision("reject")}
                       className="px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                     >
                       Reject
@@ -442,7 +513,7 @@ export default function ManageProvidersSection({ onToast }) {
                     <button
                       type="button"
                       disabled={!canApprove || submittingReview}
-                      onClick={() => handleVerificationDecision("Verified")}
+                      onClick={() => handleVerificationDecision("approve")}
                       className="px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-xs font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       Approve
@@ -524,8 +595,8 @@ export default function ManageProvidersSection({ onToast }) {
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => onToast(`Previewing ${doc.name}`)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#0F172A] cursor-pointer"
+                                onClick={() => handleOpenDocument(selectedPending.id, doc.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#FFF7ED] text-xs font-semibold text-[#0F172A] cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5 text-[#64748B]" />
                                 View
@@ -603,14 +674,16 @@ export default function ManageProvidersSection({ onToast }) {
                 </div>
 
                 <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0]">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                    Internal Note
+                  <label htmlFor="provider-rejection-reason" className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Rejection reason
                   </label>
                   <textarea
+                    id="provider-rejection-reason"
                     rows={2}
+                    maxLength={500}
                     value={internalNote}
                     onChange={(e) => setInternalNote(e.target.value)}
-                    placeholder="Optional note for other administrators..."
+                    placeholder="Explain what the provider needs to fix..."
                     className="w-full rounded-xl border border-[#E2E8F0] px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] resize-none"
                   />
                 </div>
@@ -624,6 +697,12 @@ export default function ManageProvidersSection({ onToast }) {
 
   return (
     <div className="space-y-5">
+      {categoryNamesError && (
+        <p role="status" className="text-sm text-[#B45309]">Provider categories are unavailable.</p>
+      )}
+      {bookingCountsError && (
+        <p role="status" className="text-sm text-[#B45309]">Booking counts are unavailable.</p>
+      )}
       {error && (
         <div className="px-4 py-3 rounded-xl bg-[#FEE2E2] border border-[#FCA5A5] text-sm font-medium text-[#DC2626]">
           {error}
@@ -768,7 +847,7 @@ export default function ManageProvidersSection({ onToast }) {
                         </span>
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#0F172A] whitespace-nowrap">
-                        {p.bookings}
+                        {bookingCounts ? (bookingCounts[p.id] ?? 0) : "\u2014"}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span
@@ -838,7 +917,7 @@ export default function ManageProvidersSection({ onToast }) {
 
       {viewingProvider && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl shadow-xl overflow-hidden">
+          <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl shadow-xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0]">
               <h2 className="text-lg font-bold text-[#0F172A]">Provider Details</h2>
               <button
@@ -864,7 +943,7 @@ export default function ManageProvidersSection({ onToast }) {
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
                 <div>
                   <p className="text-xs text-[#64748B]">Category</p>
-                  <p className="font-medium text-[#0F172A]">{viewingProvider.category}</p>
+                  <p className="font-medium text-[#0F172A]">{categoryNames[viewingProvider.id]?.join(", ") || "\u2014"}</p>
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Rating</p>
@@ -879,12 +958,41 @@ export default function ManageProvidersSection({ onToast }) {
                   <p className="font-medium text-[#0F172A]">{viewingProvider.phone}</p>
                 </div>
               </div>
+              <section className="space-y-2 border-t border-[#E2E8F0] pt-3">
+                <h3 className="font-semibold text-[#0F172A]">Verification documents</h3>
+                {viewingProvider.documentError ? (
+                  <p role="alert" className="text-xs text-[#DC2626]">{viewingProvider.documentError}</p>
+                ) : !viewingProvider.profileLoaded ? (
+                  <p role="status" className="text-xs text-[#64748B]">Loading documents...</p>
+                ) : viewingProvider.documents.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">No documents submitted yet.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {viewingProvider.documents.map((doc) => (
+                      <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] px-3 py-2">
+                        <div>
+                          <p className="text-sm font-medium text-[#0F172A]">{doc.name}</p>
+                          <p className="text-xs text-[#64748B]">Uploaded {doc.uploaded}</p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Open ${doc.name}`}
+                          onClick={() => handleOpenDocument(viewingProvider.id, doc.id)}
+                          className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-[#FFF7ED]"
+                        >
+                          Open
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
               <div className="pt-2 flex items-center justify-between border-t border-[#E2E8F0]">
-                {viewingProvider.verification === "Pending" ? (
+                {["Pending", "Under Review"].includes(viewingProvider.verification) ? (
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedQueueId(viewingProvider.id);
+                      handleSelectQueueProvider(viewingProvider);
                       setViewingProvider(null);
                       setSubTab("Pending verification");
                     }}
