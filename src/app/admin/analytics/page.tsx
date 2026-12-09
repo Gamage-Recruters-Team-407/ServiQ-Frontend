@@ -1,10 +1,9 @@
-
 "use client";
 
 import { useMemo, useState } from "react";
-import "./analytics.css";
 
 type BookingStatus = "Completed" | "Pending" | "Cancelled";
+type TabKey = "Overview" | "Bookings" | "Revenue" | "Customers";
 
 type Booking = {
   id: string;
@@ -55,6 +54,14 @@ const statCards = [
   { label: "Disputes", key: "disputes", icon: "⚠️", change: "Needs review", description: "Disputes requiring attention" },
 ] as const;
 
+const tabs: TabKey[] = ["Overview", "Bookings", "Revenue", "Customers"];
+
+const statusBadgeStyles: Record<BookingStatus, string> = {
+  Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  Pending: "bg-amber-50 text-amber-700 border-amber-200",
+  Cancelled: "bg-rose-50 text-rose-700 border-rose-200",
+};
+
 const formatLKR = (value: number) =>
   new Intl.NumberFormat("en-LK", {
     style: "currency",
@@ -63,317 +70,203 @@ const formatLKR = (value: number) =>
   }).format(value);
 
 export function AnalyticsDashboard() {
-  const [period, setPeriod] = useState("30 days");
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState<TabKey>("Overview");
+  const [period, setPeriod] = useState("30d");
 
-  const stats = useMemo(() => {
-    const multiplier =
-      period === "7 days" ? 0.24 :
-      period === "90 days" ? 2.5 :
-      period === "12 months" ? 8 : 1;
+  const maxChartValue = useMemo(
+    () => Math.max(...bookingStats.map((item) => item.value), 1),
+    []
+  );
 
-    return {
-      ...initialStats,
-      bookings: Math.round(initialStats.bookings * multiplier),
-      revenue: Math.round(initialStats.revenue * multiplier),
-      commission: Math.round(initialStats.commission * multiplier),
-    };
-  }, [period]);
-
-  const exportCSV = () => {
-    const rows = [
-      ["Booking ID", "Customer", "Service", "Amount (LKR)", "Status"],
-      ...recentBookings.map((booking) => [
-        booking.id,
-        booking.customer,
-        booking.service,
-        booking.amount.toString(),
-        booking.status,
-      ]),
-    ];
-
-    const csv = rows
-      .map((row) =>
-        row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")
-      )
-      .join("\n");
-
-    const blob = new Blob(["\uFEFF" + csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-
+  const handleExportCsv = () => {
+    const headers = ["Booking ID", "Customer", "Service", "Amount (LKR)", "Status"];
+    const rows = recentBookings.map((b) => [b.id, b.customer, b.service, b.amount, b.status]);
+    const csv = [headers, ...rows].map((row) => row.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-
     link.href = url;
-    link.download = "serviq-analytics-report.csv";
-    document.body.appendChild(link);
+    link.download = `serviq-analytics-${period}.csv`;
     link.click();
-    link.remove();
     URL.revokeObjectURL(url);
   };
 
-  const tabs = ["Overview", "Bookings", "Revenue", "Customers"];
-
   return (
-    <div className="analytics-page">
-      <div className="analytics-container">
-
-        {/* Page Header */}
-        <header className="analytics-header">
-          <div>
-            <div className="analytics-breadcrumb">
-              SERVIQ <span>/</span> ADMINISTRATION
-            </div>
-
-            <h1>Analytics & Reports</h1>
-
-            <p className="analytics-subtitle">
-              Monitor platform performance and business insights.
-            </p>
-          </div>
-
-          <div className="analytics-header-actions">
-            <span className="demo-badge">
-              <span className="demo-dot" />
-              DEMO MODE
-            </span>
-
-            <button className="export-button" onClick={exportCSV}>
-              <span>↓</span> Export CSV
-            </button>
-          </div>
-        </header>
-
-        {/* Demo Notice */}
-        <div className="demo-notice">
-          <div className="demo-notice-icon">ⓘ</div>
-          <div>
-            <strong>Demo Environment</strong>
-            <p>
-              All figures shown here are sample data, not live platform records.
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#F97316]">
+            SERVIQ / ADMINISTRATION
+          </p>
+          <h1 className="text-2xl font-bold text-[#0F172A] mt-1">
+            Analytics &amp; Reports
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Monitor platform performance and business insights.
+          </p>
         </div>
 
-        {/* Tabs */}
-        <nav className="analytics-tabs" aria-label="Analytics sections">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+            <span className="w-2 h-2 rounded-full bg-[#F97316]" />
+            DEMO MODE
+          </span>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-semibold transition-colors cursor-pointer"
+          >
+            ↓ Export CSV
+          </button>
+        </div>
+      </div>
+
+      {/* Demo Notice */}
+      <div className="bg-[#FFF7ED] border border-[#FED7AA] rounded-2xl px-4 py-3 flex items-start gap-3">
+        <span className="text-[#F97316] font-bold text-sm mt-0.5">ⓘ</span>
+        <div>
+          <p className="text-sm font-semibold text-[#0F172A]">Demo Environment</p>
+          <p className="text-xs text-[#64748B]">
+            All figures shown here are sample data, not live platform records.
+          </p>
+        </div>
+      </div>
+
+      {/* Tabs & Period Filter */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#E2E8F0]">
+        <div className="flex items-center gap-6">
           {tabs.map((tab) => (
             <button
               key={tab}
-              className={`analytics-tab ${activeTab === tab ? "active" : ""}`}
+              type="button"
               onClick={() => setActiveTab(tab)}
-              aria-current={activeTab === tab ? "page" : undefined}
+              className={`pb-3 text-sm font-semibold transition-colors cursor-pointer ${
+                activeTab === tab
+                  ? "text-[#F97316] border-b-2 border-[#F97316]"
+                  : "text-[#64748B] hover:text-[#0F172A]"
+              }`}
             >
               {tab}
             </button>
           ))}
-        </nav>
+        </div>
 
-        {/* Section Heading */}
-        <section className="analytics-section-heading">
-          <div>
-            <h2>{activeTab} Overview</h2>
-            <p>Key performance indicators and platform statistics</p>
-          </div>
-
+        <div className="pb-2">
           <select
             value={period}
-            onChange={(event) => setPeriod(event.target.value)}
-            aria-label="Select analytics period"
-            className="period-select"
+            onChange={(e) => setPeriod(e.target.value)}
+            aria-label="Select reporting period"
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
           >
-            <option>7 days</option>
-            <option>30 days</option>
-            <option>90 days</option>
-            <option>12 months</option>
+            <option value="7d">7 days</option>
+            <option value="30d">30 days</option>
+            <option value="90d">90 days</option>
+            <option value="1y">1 year</option>
           </select>
-        </section>
+        </div>
+      </div>
 
-        {/* KPI Cards */}
-        <section className="analytics-kpi-grid">
-          {statCards.map((card, index) => {
-            const rawValue = stats[card.key as keyof typeof stats];
+      {/* KPI Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {statCards.map((card) => {
+          const rawValue = initialStats[card.key];
+          const displayValue =
+            card.key === "revenue" || card.key === "commission"
+              ? formatLKR(rawValue)
+              : rawValue.toLocaleString();
 
-            const value =
-              card.key === "revenue" || card.key === "commission"
-                ? formatLKR(rawValue)
-                : rawValue.toLocaleString("en-LK");
+          return (
+            <div
+              key={card.key}
+              className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm flex flex-col justify-between"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-[#64748B]">{card.label}</span>
+                <span className="w-9 h-9 rounded-xl bg-[#FFF7ED] flex items-center justify-center text-base">
+                  {card.icon}
+                </span>
+              </div>
+              <div className="mt-3">
+                <p className="text-2xl font-bold text-[#0F172A]">{displayValue}</p>
+                <p className="text-xs text-[#64748B] mt-1">{card.description}</p>
+              </div>
+              <p className="text-xs font-semibold text-[#F97316] mt-3">{card.change}</p>
+            </div>
+          );
+        })}
+      </div>
 
+      {/* Monthly Bookings Chart */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#0F172A]">Monthly Booking Volume</h2>
+            <p className="text-xs text-[#64748B]">Platform-wide booking activity trend</p>
+          </div>
+        </div>
+
+        <div className="h-48 flex items-end gap-2 sm:gap-4 pt-4">
+          {bookingStats.map((item) => {
+            const heightPercent = Math.round((item.value / maxChartValue) * 100);
             return (
-              <article className="analytics-stat-card" key={card.key}>
-                <div className="stat-card-top">
-                  <span className="stat-label">{card.label}</span>
-                  <span className={`stat-icon icon-${index + 1}`}>
-                    {card.icon}
-                  </span>
+              <div key={item.month} className="flex-1 flex flex-col items-center gap-2">
+                <div className="w-full h-36 flex items-end justify-center">
+                  <div
+                    style={{ height: `${heightPercent}%` }}
+                    className="w-full max-w-[28px] rounded-t-lg bg-[#F97316] hover:bg-[#EA580C] transition-colors"
+                    title={`${item.month}: ${item.value} bookings`}
+                  />
                 </div>
-
-                <h3 className="stat-value">{value}</h3>
-
-                <p className="stat-description">{card.description}</p>
-
-                <div className={`stat-change ${card.key === "disputes" ? "warning" : ""}`}>
-                  {card.key === "disputes" ? "⚠ " : "↗ "}
-                  {card.change}
-                </div>
-              </article>
+                <span className="text-xs text-[#64748B]">{item.month}</span>
+              </div>
             );
           })}
-        </section>
+        </div>
+      </div>
 
-        {/* Charts */}
-        <section className="analytics-charts-grid">
+      {/* Recent Bookings Table */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm overflow-x-auto">
+        <div className="mb-4">
+          <h2 className="text-base font-bold text-[#0F172A]">Recent Bookings</h2>
+          <p className="text-xs text-[#64748B]">Latest marketplace service transactions</p>
+        </div>
 
-          {/* Booking Performance */}
-          <article className="analytics-panel">
-            <div className="panel-header">
-              <div>
-                <h2>Booking Performance</h2>
-                <p>Monthly booking activity (sample data)</p>
-              </div>
-
-              <span className="chart-legend">
-                <span className="legend-dot" />
-                Bookings
-              </span>
-            </div>
-
-            <div className="booking-chart">
-              {bookingStats.map((item) => (
-                <div className="chart-column" key={item.month}>
-                  <span className="chart-value">{item.value}</span>
-
-                  <div className="chart-bar-track">
-                    <div
-                      className="chart-bar"
-                      style={{ height: `${item.value}%` }}
-                      title={`${item.month}: ${item.value} bookings`}
-                    />
-                  </div>
-
-                  <span className="chart-month">{item.month}</span>
-                </div>
-              ))}
-            </div>
-          </article>
-
-          {/* Booking Status */}
-          <article className="analytics-panel">
-            <div className="panel-header">
-              <div>
-                <h2>Platform Summary</h2>
-                <p>Sample booking status distribution</p>
-              </div>
-            </div>
-
-            <div className="status-chart-area">
-              <div className="status-donut">
-                <div className="status-donut-inner">
-                  <strong>{stats.bookings.toLocaleString("en-LK")}</strong>
-                  <span>Bookings</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="status-legend">
-              <div>
-                <span><i className="status-completed" /> Completed</span>
-                <strong>68%</strong>
-              </div>
-
-              <div>
-                <span><i className="status-pending" /> Pending</span>
-                <strong>22%</strong>
-              </div>
-
-              <div>
-                <span><i className="status-cancelled" /> Cancelled</span>
-                <strong>10%</strong>
-              </div>
-            </div>
-          </article>
-        </section>
-
-        {/* Bookings and AI */}
-        <section className="analytics-bottom-grid">
-
-          {/* Recent Bookings */}
-          <article className="analytics-panel bookings-panel">
-            <div className="panel-header">
-              <div>
-                <h2>Recent Bookings</h2>
-                <p>Latest sample transactions</p>
-              </div>
-
-              <button className="text-export-button" onClick={exportCSV}>
-                Export Data ↗
-              </button>
-            </div>
-
-            <div className="booking-table-wrapper">
-              <table className="booking-table">
-                <thead>
-                  <tr>
-                    <th>Booking ID</th>
-                    <th>Customer</th>
-                    <th>Service</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {recentBookings.map((booking) => (
-                    <tr key={booking.id}>
-                      <td className="booking-id">{booking.id}</td>
-                      <td>{booking.customer}</td>
-                      <td>{booking.service}</td>
-                      <td className="booking-amount">
-                        {formatLKR(booking.amount)}
-                      </td>
-                      <td>
-                        <span className={`booking-status ${booking.status.toLowerCase()}`}>
-                          {booking.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </article>
-
-          {/* AI Assistance */}
-          <article className="ai-insights-panel">
-            <span className="ai-label">✦ AI ASSISTANCE</span>
-
-            <div className="ai-icon">✧</div>
-
-            <h2>Smart Insights</h2>
-
-            <p>
-              AI-powered business insights will be available after client
-              approval and integration of an approved AI service.
-            </p>
-
-            <div className="ai-pending">
-              <span>◷</span>
-              Pending Client Approval
-            </div>
-
-            <div className="ai-disclaimer">
-              No AI requests or automated decisions are performed in demo mode.
-            </div>
-          </article>
-        </section>
-
-        {/* Footer */}
-        <footer className="analytics-footer">
-          <span>© {new Date().getFullYear()} ServiQ Admin Analytics</span>
-          <span>Demo Data · Not connected to production database</span>
-        </footer>
-
+        <table className="w-full text-sm text-left">
+          <thead>
+            <tr className="text-xs font-semibold uppercase tracking-wider text-[#64748B] border-b border-[#E2E8F0]">
+              <th className="py-3 pr-4">Booking ID</th>
+              <th className="py-3 pr-4">Customer</th>
+              <th className="py-3 pr-4">Service</th>
+              <th className="py-3 pr-4">Amount</th>
+              <th className="py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recentBookings.map((booking) => (
+              <tr
+                key={booking.id}
+                className="border-b border-[#F1F5F9] last:border-0 hover:bg-[#FFF7ED]/50"
+              >
+                <td className="py-3 pr-4 font-semibold text-[#0F172A]">{booking.id}</td>
+                <td className="py-3 pr-4 text-[#0F172A]">{booking.customer}</td>
+                <td className="py-3 pr-4 text-[#64748B]">{booking.service}</td>
+                <td className="py-3 pr-4 font-medium text-[#0F172A]">
+                  {formatLKR(booking.amount)}
+                </td>
+                <td className="py-3">
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                      statusBadgeStyles[booking.status]
+                    }`}
+                  >
+                    {booking.status}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
