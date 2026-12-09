@@ -1,106 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { serviceService } from "@/services/serviceService";
 
 const MAX_COMPARE = 3;
 
-// Temporary sample providers until compare API is connected.
-const MOCK_PROVIDERS = [
-  {
-    id: "e1",
-    name: "BrightSpark Electricals",
-    service: "Electrical Repairs",
-    city: "Kandy",
-    years: 8,
-    rating: 4.9,
-    reviews: 128,
-    price: 2500,
-    unit: "inspection visit",
-    verified: true,
-    available: true,
-    skills: "Fault finding, lighting, sockets",
-  },
-  {
-    id: "e2",
-    name: "VoltCare Solutions",
-    service: "Electrical Repairs",
-    city: "Peradeniya",
-    years: 6,
-    rating: 4.8,
-    reviews: 96,
-    price: 3000,
-    unit: "inspection visit",
-    verified: true,
-    available: true,
-    skills: "Diagnostics and safety checks",
-  },
-  {
-    id: "e3",
-    name: "HomeFix Electrical",
-    service: "Electrical Repairs",
-    city: "Katugastota",
-    years: 4,
-    rating: 4.7,
-    reviews: 62,
-    price: 2000,
-    unit: "inspection visit",
-    verified: false,
-    available: false,
-    skills: "Minor repairs and inspections",
-  },
-  {
-    id: "p1",
-    name: "AquaFix Plumbing",
-    service: "Plumbing Services",
-    city: "Kandy",
-    years: 9,
-    rating: 4.9,
-    reviews: 104,
-    price: 2300,
-    unit: "inspection visit",
-    verified: true,
-    available: true,
-    skills: "Leak repairs, taps, bathrooms",
-  },
-  {
-    id: "p2",
-    name: "PipeCare Lanka",
-    service: "Plumbing Services",
-    city: "Gampola",
-    years: 5,
-    rating: 4.7,
-    reviews: 74,
-    price: 2000,
-    unit: "inspection visit",
-    verified: true,
-    available: true,
-    skills: "Drainage and general plumbing",
-  },
-  {
-    id: "c1",
-    name: "SparkleHome Cleaners",
-    service: "Home Cleaning",
-    city: "Kandy",
-    years: 7,
-    rating: 4.8,
-    reviews: 151,
-    price: 4500,
-    unit: "2-bedroom clean",
-    verified: true,
-    available: true,
-    skills: "Deep clean, kitchen, bathrooms",
-  },
-];
-
 function money(value) {
+  if (value == null || value === "" || Number.isNaN(Number(value))) {
+    return "Not listed";
+  }
   return `LKR ${Number(value).toLocaleString("en-LK")}`;
 }
 
 function parseIds(searchParams) {
   const raw = searchParams.get("ids");
-  if (!raw) return ["e1", "e2"];
+  if (!raw) return [];
   return raw
     .split(",")
     .map((id) => id.trim())
@@ -120,16 +36,74 @@ const ROWS = [
 ];
 
 export default function CompareClient() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialIds = useMemo(() => parseIds(searchParams), [searchParams]);
   const [selectedIds, setSelectedIds] = useState(initialIds);
+  const [providers, setProviders] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
+
+  useEffect(() => {
+    setSelectedIds(initialIds);
+  }, [initialIds]);
+
+  useEffect(() => {
+    const next = selectedIds.join(",");
+    const current = searchParams.get("ids") || "";
+    if (next === current) return;
+    router.replace(next ? `/services/compare?ids=${next}` : "/services/compare");
+  }, [selectedIds, router, searchParams]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadComparedProviders() {
+      if (!selectedIds.length) {
+        setProviders([]);
+        setError("");
+        setNeedsLogin(false);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+      setNeedsLogin(false);
+
+      try {
+        const response = await serviceService.compareProviders(selectedIds);
+        const list = response?.data?.providers || response?.providers || [];
+        if (!cancelled) {
+          setProviders(Array.isArray(list) ? list : []);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err?.code === "AUTH_REQUIRED" || err?.status === 401) {
+          setNeedsLogin(true);
+          setError("Login with a customer account to compare providers.");
+        } else {
+          setError(err?.message || "Could not load provider comparison.");
+        }
+        setProviders([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadComparedProviders();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedIds]);
 
   const selected = useMemo(
     () =>
       selectedIds
-        .map((id) => MOCK_PROVIDERS.find((p) => p.id === id))
+        .map((id) => providers.find((p) => String(p.id) === String(id)))
         .filter(Boolean),
-    [selectedIds]
+    [selectedIds, providers]
   );
 
   const best = useMemo(() => {
@@ -137,12 +111,15 @@ export default function CompareClient() {
       return { priceId: null, ratingId: null, yearsId: null };
     }
 
-    const byPrice = [...selected].sort((a, b) => a.price - b.price)[0];
-    const byRating = [...selected].sort((a, b) => b.rating - a.rating)[0];
-    const byYears = [...selected].sort((a, b) => b.years - a.years)[0];
+    const withPrice = selected.filter((p) => p.price != null);
+    const byPrice = withPrice.length
+      ? [...withPrice].sort((a, b) => Number(a.price) - Number(b.price))[0]
+      : null;
+    const byRating = [...selected].sort((a, b) => Number(b.rating) - Number(a.rating))[0];
+    const byYears = [...selected].sort((a, b) => Number(b.years) - Number(a.years))[0];
 
     return {
-      priceId: byPrice.id,
+      priceId: byPrice?.id || null,
       ratingId: byRating.id,
       yearsId: byYears.id,
     };
@@ -166,7 +143,7 @@ export default function CompareClient() {
   function cellValue(provider, key) {
     switch (key) {
       case "service":
-        return provider.service;
+        return provider.service || "Not listed";
       case "price":
         return (
           <div>
@@ -179,8 +156,10 @@ export default function CompareClient() {
             >
               {money(provider.price)}
             </p>
-            <p className="text-[11px] text-[#64748B]">per {provider.unit}</p>
-            {best.priceId === provider.id && (
+            {provider.unit && (
+              <p className="text-[11px] text-[#64748B]">per {provider.unit}</p>
+            )}
+            {best.priceId === provider.id && provider.price != null && (
               <span className="mt-1 inline-block rounded-full bg-[#FFEDD5] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
                 Best price
               </span>
@@ -191,8 +170,8 @@ export default function CompareClient() {
         return (
           <div>
             <p className="text-sm font-bold text-[#0F172A]">
-              <span className="text-amber-500">★ {provider.rating}</span>
-              <span className="text-[#64748B]"> · {provider.reviews}</span>
+              <span className="text-amber-500">★ {provider.rating ?? 0}</span>
+              <span className="text-[#64748B]"> · {provider.reviews ?? 0}</span>
             </p>
             {best.ratingId === provider.id && (
               <span className="mt-1 inline-block rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
@@ -205,7 +184,7 @@ export default function CompareClient() {
         return (
           <div>
             <p className="text-sm font-bold text-[#0F172A]">
-              {provider.years} years
+              {provider.years ?? 0} years
             </p>
             {best.yearsId === provider.id && (
               <span className="mt-1 inline-block rounded-full bg-[#FFEDD5] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
@@ -225,7 +204,11 @@ export default function CompareClient() {
           </span>
         );
       case "location":
-        return <span className="text-sm text-[#475569]">📍 {provider.city}</span>;
+        return (
+          <span className="text-sm text-[#475569]">
+            📍 {provider.city || "Not listed"}
+          </span>
+        );
       case "verified":
         return provider.verified ? (
           <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-[#15803D]">
@@ -239,7 +222,7 @@ export default function CompareClient() {
       case "skills":
         return (
           <span className="text-xs leading-5 text-[#475569]">
-            {provider.skills}
+            {provider.skills || "Not listed"}
           </span>
         );
       default:
@@ -300,7 +283,7 @@ export default function CompareClient() {
             <button
               type="button"
               onClick={clearAll}
-              disabled={!selected.length}
+              disabled={!selectedIds.length}
               className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#64748B] disabled:opacity-40"
             >
               Clear all
@@ -314,77 +297,112 @@ export default function CompareClient() {
           </div>
         </div>
 
+        {needsLogin && (
+          <div className="mb-6 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] p-4 text-sm text-[#9A3412]">
+            {error}{" "}
+            <Link href="/login" className="font-bold underline">
+              Login
+            </Link>
+          </div>
+        )}
+
+        {!needsLogin && error && (
+          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
         <section className="mb-6 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-extrabold">Add providers</h2>
+              <h2 className="text-lg font-extrabold">Selected providers</h2>
               <p className="mt-1 text-xs text-[#64748B]">
-                Selected {selected.length}/{MAX_COMPARE}
+                Selected {selectedIds.length}/{MAX_COMPARE}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {MOCK_PROVIDERS.map((provider) => {
-              const isSelected = selectedIds.includes(provider.id);
-              const isFull = selectedIds.length >= MAX_COMPARE && !isSelected;
+          {loading ? (
+            <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#64748B]">
+              Loading providers...
+            </div>
+          ) : !selectedIds.length ? (
+            <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#9A3412]">
+              No providers selected yet. Browse services and open compare with
+              provider ids, for example{" "}
+              <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                /services/compare?ids=id1,id2
+              </code>
+              .
+            </div>
+          ) : providers.length === 0 ? (
+            <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#9A3412]">
+              No eligible providers found for the selected ids.
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {providers.map((provider) => {
+                const isSelected = selectedIds.includes(String(provider.id));
+                const isFull = selectedIds.length >= MAX_COMPARE && !isSelected;
 
-              return (
-                <article
-                  key={provider.id}
-                  className={`rounded-xl border p-4 ${
-                    isSelected
-                      ? "border-[#F97316] bg-[#FFF7ED]"
-                      : "border-[#E2E8F0] bg-white"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-extrabold">{provider.name}</h3>
-                      <p className="mt-1 text-[11px] text-[#64748B]">
-                        {provider.service} · 📍 {provider.city}
-                      </p>
-                    </div>
-                    {provider.verified && (
-                      <span className="rounded-full bg-green-50 px-2 py-1 text-[10px] font-bold text-[#15803D]">
-                        ✓
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="mt-3 text-xs text-[#64748B]">
-                    <span className="font-bold text-amber-500">
-                      ★ {provider.rating}
-                    </span>{" "}
-                    · {provider.years} yrs · {money(provider.price)}
-                  </p>
-
-                  <button
-                    type="button"
-                    disabled={isFull}
-                    onClick={() =>
+                return (
+                  <article
+                    key={provider.id}
+                    className={`rounded-xl border p-4 ${
                       isSelected
-                        ? removeProvider(provider.id)
-                        : addProvider(provider.id)
-                    }
-                    className={`mt-3 w-full rounded-lg px-3 py-2 text-xs font-bold ${
-                      isSelected
-                        ? "bg-[#15803D] text-white"
-                        : isFull
-                          ? "cursor-not-allowed bg-slate-200 text-slate-500"
-                          : "bg-[#F97316] text-white hover:bg-[#EA580C]"
+                        ? "border-[#F97316] bg-[#FFF7ED]"
+                        : "border-[#E2E8F0] bg-white"
                     }`}
                   >
-                    {isSelected
-                      ? "✓ Added"
-                      : isFull
-                        ? "Limit reached"
-                        : "Add to compare"}
-                  </button>
-                </article>
-              );
-            })}
-          </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-extrabold">{provider.name}</h3>
+                        <p className="mt-1 text-[11px] text-[#64748B]">
+                          {provider.service || "Service not listed"} · 📍{" "}
+                          {provider.city || "Not listed"}
+                        </p>
+                      </div>
+                      {provider.verified && (
+                        <span className="rounded-full bg-green-50 px-2 py-1 text-[10px] font-bold text-[#15803D]">
+                          ✓
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-3 text-xs text-[#64748B]">
+                      <span className="font-bold text-amber-500">
+                        ★ {provider.rating ?? 0}
+                      </span>{" "}
+                      · {provider.years ?? 0} yrs · {money(provider.price)}
+                    </p>
+
+                    <button
+                      type="button"
+                      disabled={isFull}
+                      onClick={() =>
+                        isSelected
+                          ? removeProvider(String(provider.id))
+                          : addProvider(String(provider.id))
+                      }
+                      className={`mt-3 w-full rounded-lg px-3 py-2 text-xs font-bold ${
+                        isSelected
+                          ? "bg-[#15803D] text-white"
+                          : isFull
+                            ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                            : "bg-[#F97316] text-white hover:bg-[#EA580C]"
+                      }`}
+                    >
+                      {isSelected
+                        ? "✓ Added"
+                        : isFull
+                          ? "Limit reached"
+                          : "Add to compare"}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
@@ -393,9 +411,13 @@ export default function CompareClient() {
             Best values are highlighted for price, rating and experience.
           </p>
 
-          {!selected.length ? (
+          {loading ? (
+            <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#64748B]">
+              Loading comparison...
+            </div>
+          ) : !selected.length ? (
             <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#9A3412]">
-              No providers selected. Add at least two providers above to compare.
+              No providers selected. Add at least two providers to compare.
             </div>
           ) : (
             <div className="mt-5 overflow-x-auto">
@@ -416,12 +438,12 @@ export default function CompareClient() {
                               {provider.name}
                             </p>
                             <p className="mt-1 text-[11px] text-[#64748B]">
-                              {provider.service}
+                              {provider.service || "Service not listed"}
                             </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() => removeProvider(provider.id)}
+                            onClick={() => removeProvider(String(provider.id))}
                             className="text-xs font-bold text-[#EA580C] hover:underline"
                             aria-label={`Remove ${provider.name}`}
                           >
@@ -482,7 +504,6 @@ export default function CompareClient() {
       <footer className="border-t border-[#E2E8F0] bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-2 px-5 py-5 text-xs text-[#64748B] sm:px-8">
           <span>© 2026 ServiQ · Provider comparison</span>
-          <span>Orange & White · Tailwind</span>
         </div>
       </footer>
     </div>
