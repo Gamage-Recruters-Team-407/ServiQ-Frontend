@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { adminService } from "@/services/adminService";
 import AuditLogInspectModal from "@/components/admin/AuditLogInspectModal";
+import { getAuditResourceCode } from "@/utils/adminResourceCode";
 
 const EVENT_TYPE_OPTIONS = [
   "Authentication and Security",
@@ -553,7 +554,7 @@ export default function AdminAuditLogsPage() {
                       <td className="px-4 py-3">
                         <p className="text-xs font-medium text-[#0F172A]">{log.resource_type}</p>
                         {log.resource_id && (
-                          <p className="font-mono text-xs text-[#64748B]">{log.resource_id}</p>
+                          <p className="font-mono text-xs text-[#64748B]">{getAuditResourceCode(log) || log.resource_id}</p>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
