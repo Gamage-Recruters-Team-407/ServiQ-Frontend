@@ -14,7 +14,6 @@ import {
   XCircle
 } from "lucide-react";
 import { serviceService } from "@/services/serviceService";
-import { adminService } from "@/services/adminService";
 import ServiceStatusBadge from "@/components/services/ServiceStatusBadge";
 import { CATEGORY_STATUSES } from "@/utils/constants";
 
@@ -97,7 +96,7 @@ export default function AdminCategoriesPage() {
     setBusyId(cat.id);
     setError("");
     try {
-      await adminService.updateCategoryStatus(
+      await serviceService.updateCategoryStatus(
         cat.id,
         nextStatus,
         `Status changed to ${nextStatus} from Service Category Management`

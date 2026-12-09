@@ -13,7 +13,6 @@ import {
   BookOpen
 } from "lucide-react";
 import { serviceService } from "@/services/serviceService";
-import { adminService } from "@/services/adminService";
 import ServiceStatusBadge from "@/components/services/ServiceStatusBadge";
 import { SERVICE_STATUSES } from "@/utils/constants";
 
@@ -106,7 +105,7 @@ export default function AdminServicesPage() {
     setBusyId(statusModalTarget.id);
     setError("");
     try {
-      await adminService.updateServiceStatus(statusModalTarget.id, nextStatus, statusReason.trim());
+      await serviceService.updateServiceStatus(statusModalTarget.id, nextStatus, statusReason.trim());
       setServices((prev) =>
         prev.map((s) => (s.id === statusModalTarget.id ? { ...s, status: nextStatus } : s))
       );
