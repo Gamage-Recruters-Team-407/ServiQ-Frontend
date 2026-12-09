@@ -1,0 +1,192 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { bookingService } from "@/services/bookingService";
+import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
+import BookingStatusTimeline from "@/components/booking/BookingStatusTimeline";
+import StateMessage from "@/components/booking/StateMessage";
+import {
+  formatDateTime,
+  formatLocation,
+  formatMoney,
+  formatSchedule,
+  formatStatus,
+  getCustomerLabel,
+  getErrorMessage,
+  getProviderLabel,
+  getServiceLabel,
+  isNotFoundError,
+} from "@/components/booking/bookingHelpers";
+
+function Card({ title, children }) {
+  return (
+    <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+      <h2 className="text-base font-semibold text-[#0F172A]">{title}</h2>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function Detail({ label, children }) {
+  return (
+    <div>
+      <dt className="text-sm text-[#64748B]">{label}</dt>
+      <dd className="mt-0.5 break-words font-medium text-[#0F172A]">{children}</dd>
+    </div>
+  );
+}
+
+export default function AdminBookingDetailsPage() {
+  const params = useParams();
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id;
+
+  const [booking, setBooking] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
+
+  const requestRef = useRef(0);
+
+  const loadBooking = useCallback(async () => {
+    if (!id) return;
+    const requestId = ++requestRef.current;
+    setLoading(true);
+    setError("");
+    setNotFound(false);
+    try {
+      const res = await bookingService.getAdminBookingById(id);
+      if (requestId !== requestRef.current) return;
+      setBooking(res?.data || null);
+    } catch (err) {
+      if (requestId !== requestRef.current) return;
+      setBooking(null);
+      setNotFound(isNotFoundError(err));
+      setError(getErrorMessage(err, "Could not load this booking."));
+    } finally {
+      if (requestId === requestRef.current) setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadBooking();
+  }, [loadBooking]);
+
+  const backLink = (
+    <Link href="/admin/bookings" className="text-sm font-semibold text-[#64748B] hover:text-[#EA580C]">
+      ← Back to Booking Monitoring
+    </Link>
+  );
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        {backLink}
+        <StateMessage type="loading" title="Loading booking..." />
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        {backLink}
+        <StateMessage type="empty" title="Booking not found" message="This booking does not exist." />
+      </div>
+    );
+  }
+
+  if (error || !booking) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        {backLink}
+        <StateMessage type="error" message={error || "This booking could not be found."} onRetry={loadBooking} />
+      </div>
+    );
+  }
+
+  const reasonText = booking.cancellation_reason || booking.rejection_reason;
+  const reasonTitle = booking.cancellation_reason ? "Cancellation reason (customer)" : "Rejection reason (provider)";
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      {backLink}
+
+      {/* Header */}
+      <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">
+            {booking.booking_reference || "No reference"}
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-[#0F172A] sm:text-3xl">{getServiceLabel(booking)}</h1>
+          <p className="mt-1 text-sm text-[#64748B]">Requested on {formatDateTime(booking.requested_at)}</p>
+        </div>
+        <BookingStatusBadge status={booking.booking_status} />
+      </header>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        {/* Left: details */}
+        <div className="space-y-6 lg:col-span-2">
+          {reasonText && (
+            <section className="rounded-2xl border border-[#DC2626]/30 bg-red-50 p-5">
+              <h2 className="text-sm font-semibold text-[#DC2626]">{reasonTitle}</h2>
+              <p className="mt-1 text-sm text-[#0F172A]">{reasonText}</p>
+            </section>
+          )}
+
+          <Card title="Booking summary">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Detail label="Customer">{getCustomerLabel(booking)}</Detail>
+              <Detail label="Provider">{getProviderLabel(booking)}</Detail>
+              <Detail label="Schedule">{formatSchedule(booking.schedule)}</Detail>
+              <Detail label="Amount">{formatMoney(booking.total_amount, booking.currency)}</Detail>
+              <Detail label="Status">{formatStatus(booking.booking_status)}</Detail>
+              <Detail label="Requested at">{formatDateTime(booking.requested_at)}</Detail>
+            </dl>
+          </Card>
+
+          <Card title="Service location and requirements">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Detail label="Address">{formatLocation(booking.service_location)}</Detail>
+              <Detail label="Location notes">{booking.service_location?.notes || "-"}</Detail>
+              <div className="sm:col-span-2">
+                <Detail label="Requirements">{booking.service_requirements || "-"}</Detail>
+              </div>
+            </dl>
+          </Card>
+
+          <Card title="Status history">
+            <BookingStatusTimeline history={booking.status_history || []} />
+          </Card>
+        </div>
+
+        {/* Right: record info */}
+        <aside className="space-y-4">
+          <Card title="Record IDs">
+            <dl className="space-y-3 text-sm">
+              {[
+                ["Booking ID", booking.id || booking._id],
+                ["Customer ID", booking.customer_id],
+                ["Provider ID", booking.provider_id],
+                ["Service ID", booking.service_id],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-[#64748B]">{label}</dt>
+                  <dd className="break-all font-mono text-xs text-[#0F172A]">{value || "-"}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+
+          <section className="rounded-2xl border border-[#E2E8F0] bg-[#FFF7ED] p-5 text-sm text-[#64748B]">
+            <h2 className="font-semibold text-[#0F172A]">Read-only</h2>
+            <p className="mt-1">
+              Admins can view bookings here. Status changes are made by customers and providers.
+            </p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
