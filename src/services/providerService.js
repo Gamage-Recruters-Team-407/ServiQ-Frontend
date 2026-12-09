@@ -1,5 +1,4 @@
-// Frontend API client for the provider profile module.
-// Match API_BASE and token handling with authService.js if they differ.
+// Frontend API client for the provider module (profile, verification, admin controls).
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 const ORIGIN = API_BASE.replace(/\/api\/?$/, "");
 
@@ -15,8 +14,10 @@ export class ApiError extends Error {
 // "/uploads/providers/x.jpg" -> full URL served by the backend
 export const assetUrl = (path) => (!path ? null : path.startsWith("http") ? path : `${ORIGIN}${path}`);
 
+const getToken = () => (typeof window !== "undefined" ? localStorage.getItem("serviq_token") : null);
+
 async function request(path, options = {}) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("serviq_token") : null;
+  const token = getToken();
   const isForm = options.body instanceof FormData;
   let res;
   try {
@@ -37,6 +38,7 @@ async function request(path, options = {}) {
 }
 
 export const providerService = {
+  // ---- provider: profile ----
   getMyProfile: () => request("/providers/me"),
   updateMyProfile: (body) => request("/providers/me", { method: "PUT", body: JSON.stringify(body) }),
   uploadPhoto: (file) => {
@@ -45,13 +47,47 @@ export const providerService = {
     return request("/providers/me/photo", { method: "POST", body: form });
   },
   // TODO: point this at Dev4's categories endpoint. Returns [] if it is not available yet.
+    // Active service categories (read-only endpoint in the provider module)
   getServiceCategories: async () => {
     try {
-      const data = await request("/service-categories");
-      const list = Array.isArray(data) ? data : data?.categories || data?.items || [];
-      return list.map((c) => ({ id: String(c._id || c.id), name: c.name || c.category_name || c.title }));
+      const list = await request("/providers/categories");
+      return (list || []).map((c) => ({ id: String(c.id || c._id), name: c.name }));
     } catch {
-      return [];
+      return []; // the form then shows "Service categories are not available yet."
+    }
+  },
+  // ---- provider: verification ----
+  getMyVerification: () => request("/providers/me/verification"),
+  submitVerification: (formData) => request("/providers/me/verification", { method: "POST", body: formData }),
+
+  // ---- admin ----
+  listProviders: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") qs.set(k, v); });
+    return request(`/admin/providers?${qs.toString()}`);
+  },
+  getProviderDetail: (id) => request(`/admin/providers/${id}`),
+  reviewVerification: (id, body) => request(`/admin/providers/${id}/verification`, { method: "PATCH", body: JSON.stringify(body) }),
+  changeProviderStatus: (id, body) => request(`/admin/providers/${id}/status`, { method: "PATCH", body: JSON.stringify(body) }),
+
+  // Documents are private and need the Authorization header, so fetch as a blob and open it.
+  openDocument: async (providerId, docId) => {
+    const win = window.open("", "_blank");
+    try {
+      const token = getToken();
+      const res = await fetch(`${API_BASE}/admin/providers/${providerId}/documents/${docId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiError(json.message || "Could not open the document.", res.status, json.code);
+      }
+      const url = URL.createObjectURL(await res.blob());
+      if (win) win.location.href = url;
+      else window.open(url, "_blank");
+    } catch (err) {
+      if (win) win.close();
+      throw err;
     }
   }
 };

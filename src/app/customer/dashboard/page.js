@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CustomerIcon from "@/components/customer/CustomerIcon";
+import AIRecommendedProviders from "@/components/ai/AIRecommendedProviders";
 
 const stats = [
   { label: "Total bookings", value: "12", note: "+2 this month", icon: "calendar", tone: "orange" },
@@ -164,6 +165,23 @@ export default function CustomerDashboardPage() {
           ))}
         </div>
       </section>
+
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
+        <div>
+          <h2 className="text-lg font-extrabold text-ink">Transaction History</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Review your card payments, confirmation statuses, and booking receipts.
+          </p>
+        </div>
+        <Link
+          href="/customer/transactions"
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-brand bg-orange-50 px-4 py-2.5 text-sm font-bold text-brand transition hover:bg-brand hover:text-white"
+        >
+          View Transaction History <CustomerIcon name="arrow" size={16} />
+        </Link>
+      </section>
+
+      <AIRecommendedProviders />
     </div>
   );
 }
