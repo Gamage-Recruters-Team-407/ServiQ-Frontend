@@ -47,16 +47,15 @@ export const providerService = {
     return request("/providers/me/photo", { method: "POST", body: form });
   },
   // TODO: point this at Dev4's categories endpoint. Returns [] if it is not available yet.
+    // Active service categories (read-only endpoint in the provider module)
   getServiceCategories: async () => {
     try {
-      const data = await request("/service-categories");
-      const list = Array.isArray(data) ? data : data?.categories || data?.items || [];
-      return list.map((c) => ({ id: String(c._id || c.id), name: c.name || c.category_name || c.title }));
+      const list = await request("/providers/categories");
+      return (list || []).map((c) => ({ id: String(c.id || c._id), name: c.name }));
     } catch {
-      return [];
+      return []; // the form then shows "Service categories are not available yet."
     }
   },
-
   // ---- provider: verification ----
   getMyVerification: () => request("/providers/me/verification"),
   submitVerification: (formData) => request("/providers/me/verification", { method: "POST", body: formData }),
