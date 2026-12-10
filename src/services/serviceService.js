@@ -8,6 +8,9 @@ export const serviceService = {
     return apiClient(`/services${query ? `?${query}` : ""}`);
   },
   getServiceById: (id) => apiClient(`/services/${id}`),
+
+  // Customer-facing provider catalog (Active + Verified + profile complete)
+  getPublicProviders: () => apiClient("/publicproviders"),
   
   // Provider Comparison
   compareProviders: (providerIds = []) => {

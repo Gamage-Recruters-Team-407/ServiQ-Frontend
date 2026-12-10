@@ -34,6 +34,7 @@ export function formatMoney(amount, currency = "LKR") {
   if (amount === null || amount === undefined || amount === "") return "-";
   const value = Number(amount);
   if (Number.isNaN(value)) return "-";
+    if (value === 0) return "Price to be confirmed"; // Quote services
   const label = currency === "LKR" ? "Rs." : currency;
   return `${label} ${value.toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -86,6 +87,12 @@ const ERROR_MESSAGES = {
   USE_RESCHEDULE: "To change the date or time, please use Reschedule.",
   SLOT_UNAVAILABLE: "The provider is not available for that time. Please choose another time.",
   REASON_REQUIRED: "Please give a reason (at least 3 characters).",
+  INVALID_SLOT: "Please choose a valid date and time.",
+  SERVICE_NOT_FOUND: "This service could not be found.",
+  SERVICE_UNAVAILABLE: "This service is not available right now.",
+  PROVIDER_SERVICE_MISMATCH: "This provider does not offer this service.",
+  PROVIDER_UNAVAILABLE: "This provider is not available right now. Please choose another provider.",
+  BOOKING_STATUS_CHANGED: "This booking was just updated. Please refresh the page and try again.",
 };
 
 export function getErrorMessage(error, fallback = "Something went wrong. Please try again.") {
@@ -94,7 +101,6 @@ export function getErrorMessage(error, fallback = "Something went wrong. Please 
 }
 
 //07-12-2026
-
 // 404 from the real API, or BOOKING_NOT_FOUND from the mock
 export function isNotFoundError(error) {
   return error?.status === 404 || error?.code === "BOOKING_NOT_FOUND";
