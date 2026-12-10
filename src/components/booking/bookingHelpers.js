@@ -95,8 +95,19 @@ const ERROR_MESSAGES = {
   BOOKING_STATUS_CHANGED: "This booking was just updated. Please refresh the page and try again.",
 };
 
+//11-12-2026
+// Browser messages when the backend cannot be reached (Chrome/Edge, Firefox, Safari)
+const NETWORK_ERROR_MESSAGES = [
+  "Failed to fetch",
+  "NetworkError when attempting to fetch resource.",
+  "Load failed",
+];
+
 export function getErrorMessage(error, fallback = "Something went wrong. Please try again.") {
   if (error?.code && ERROR_MESSAGES[error.code]) return ERROR_MESSAGES[error.code];
+  if (!error?.status && NETWORK_ERROR_MESSAGES.includes(error?.message)) {
+    return "We could not reach the server. Please check your connection and try again.";
+  }
   return error?.message || fallback;
 }
 
