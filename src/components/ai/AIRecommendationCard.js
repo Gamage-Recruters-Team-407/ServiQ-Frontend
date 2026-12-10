@@ -5,9 +5,7 @@ import Link from "next/link";
 import { formatCurrency } from "@/utils/formatters";
 
 export default function AIRecommendationCard({
-  item,
-  feedbackVote,
-  onFeedback
+  item
 }) {
   const matchPercent = Math.min(99, Math.round((item.matchScore || 0) * 100));
 
@@ -50,38 +48,9 @@ export default function AIRecommendationCard({
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-        {onFeedback ? (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Helpful recommendation"
-              onClick={() => onFeedback(item.serviceId, "up")}
-              className={`rounded-lg border px-2 py-1 text-xs ${
-                feedbackVote === "up"
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 text-slate-500 hover:bg-slate-50"
-              }`}
-            >
-              👍
-            </button>
-            <button
-              type="button"
-              aria-label="Not helpful recommendation"
-              onClick={() => onFeedback(item.serviceId, "down")}
-              className={`rounded-lg border px-2 py-1 text-xs ${
-                feedbackVote === "down"
-                  ? "border-rose-500 bg-rose-50 text-rose-700"
-                  : "border-slate-200 text-slate-500 hover:bg-slate-50"
-              }`}
-            >
-              👎
-            </button>
-          </div>
-        ) : (
-          <span className="text-[11px] font-medium text-slate-400">
-            {item.categoryName || "Verified Service"}
-          </span>
-        )}
+        <span className="text-[11px] font-medium text-slate-400">
+          {item.categoryName || "Verified Service"}
+        </span>
 
         <div className="flex items-center gap-2">
           <Link
@@ -91,7 +60,7 @@ export default function AIRecommendationCard({
             Details
           </Link>
           <Link
-            href={`/bookings/new?providerId=${encodeURIComponent(item.providerId)}&serviceId=${encodeURIComponent(item.serviceId)}`}
+            href={`/customer/bookings/new?provider_id=${encodeURIComponent(item.providerId)}&service_id=${encodeURIComponent(item.serviceId)}`}
             className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
           >
             Book
