@@ -4,15 +4,9 @@
 // The "Check Availability" button on the providers page links here.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { scheduleService } from "@/services/scheduleService";
 
-/* ---------- Settings you may want to change ---------- */
-const WORK_START = 8 * 60; // 08:00 – earliest bookable start
-const WORK_END = 20 * 60; // 20:00 – latest finish
-const STEP = 30; // minutes between start times
-const DURATIONS = [60, 120, 180, 240]; // minutes the customer can choose
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /* ---------- Date helpers (local time, "YYYY-MM-DD" keys) ---------- */
@@ -36,11 +30,6 @@ const fmt = (min) => {
   const h = Math.floor(min / 60);
   return `${h % 12 || 12}:${pad(min % 60)} ${h < 12 ? "AM" : "PM"}`;
 };
-const fmtDur = (min) => {
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return [h && `${h} hr`, m && `${m} min`].filter(Boolean).join(" ");
-};
 const longDate = (k, o) => fromKey(k).toLocaleDateString("en-US", o);
 
 export default function ProviderAvailabilityPage() {
@@ -54,8 +43,6 @@ export default function ProviderAvailabilityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [duration, setDuration] = useState(60);
-  const [slot, setSlot] = useState(null); // start minute
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
@@ -97,36 +84,12 @@ export default function ProviderAvailabilityPage() {
   }, [schedules]);
 
   const todayKey = now ? toKey(now) : "";
-  const nowMin = now ? now.getHours() * 60 + now.getMinutes() : 0;
-
-  /* ---------- Slots for the selected day ---------- */
-  const slots = useMemo(() => {
-    if (!selected) return [];
-    const blocks = byDate[selected] || [];
-    const list = [];
-    for (let start = WORK_START; start + duration <= WORK_END; start += STEP) {
-      const end = start + duration;
-      const busy = blocks.some(
-        (b) => b.fullDay || (toMin(b.startTime) < end && toMin(b.endTime) > start)
-      );
-      const past = selected < todayKey || (selected === todayKey && start <= nowMin);
-      list.push({ start, end, state: past ? "past" : busy ? "busy" : "free" });
-    }
-    return list;
-  }, [selected, byDate, duration, todayKey, nowMin]);
-
-  const freeCount = slots.filter((s) => s.state === "free").length;
-  const chosen = slots.find((s) => s.start === slot && s.state === "free");
-
-  const groups = [
-    { label: "Morning", items: slots.filter((s) => s.start < 12 * 60) },
-    { label: "Afternoon", items: slots.filter((s) => s.start >= 12 * 60 && s.start < 17 * 60) },
-    { label: "Evening", items: slots.filter((s) => s.start >= 17 * 60) },
-  ].filter((g) => g.items.length > 0);
+  const dayBlocks = byDate[selected] || [];
+  const dayFull = dayBlocks.some((b) => b.fullDay);
+  const canContinue = !loading && !error && selected >= todayKey && !dayFull;
 
   const pickDay = (key) => {
     setSelected(key);
-    setSlot(null);
     const d = fromKey(key);
     if (d.getMonth() !== month.getMonth() || d.getFullYear() !== month.getFullYear()) {
       setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -136,17 +99,12 @@ export default function ProviderAvailabilityPage() {
   const shiftMonth = (n) =>
     setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
 
-  // UI only: connect this to your booking API / next step later.
   const handleContinue = () => {
-    if (!chosen) return;
+    if (!canContinue) return;
     setNotice("Booking step is not connected yet — this is the customer view only.");
-    // e.g. router.push(`/customer/book/${providerId}?date=${selected}&start=${chosen.start}&duration=${duration}`)
   };
 
   if (!now) return <main className="min-h-screen bg-[#f1f4f7]" />;
-
-  const dayBlocks = byDate[selected] || [];
-  const dayFull = dayBlocks.some((b) => b.fullDay);
 
   return (
     <main className="min-h-screen bg-[#f1f4f7] text-[#27313c] [color-scheme:light]">
@@ -216,7 +174,7 @@ export default function ProviderAvailabilityPage() {
                 const full = blocks.some((b) => b.fullDay);
                 const limited = !full && blocks.length > 0;
                 const isSel = key === selected;
-                const disabled = past || outside;
+                const disabled = past || outside || full;
 
                 const status = past ? "" : full ? "Unavailable" : limited ? "Limited" : "Open";
 
@@ -229,7 +187,7 @@ export default function ProviderAvailabilityPage() {
                     aria-pressed={isSel}
                     aria-label={`${longDate(key, { weekday: "long", month: "long", day: "numeric" })}${status ? `, ${status}` : ""}`}
                     style={
-                      full && !disabled
+                      full && !past && !outside
                         ? { backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, rgba(112,128,144,0.12) 6px 8px)" }
                         : undefined
                     }
@@ -237,7 +195,6 @@ export default function ProviderAvailabilityPage() {
                       "relative flex min-h-14 min-w-0 flex-col items-center gap-1 p-1.5 outline-none transition sm:min-h-24 sm:items-start sm:p-2.5",
                       disabled ? "cursor-default bg-[#f1f4f7]" : "bg-white",
                       !disabled && !full ? "hover:bg-[#fff3e8]" : "",
-                      full && !disabled ? "cursor-pointer" : "",
                       isSel ? "z-10 ring-2 ring-inset ring-[#e7730b]" : "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#708090]",
                     ].join(" ")}
                   >
@@ -246,7 +203,7 @@ export default function ProviderAvailabilityPage() {
                         "grid h-7 w-7 place-items-center rounded-full text-sm font-semibold",
                         key === todayKey ? "bg-[#b45605] text-white" : "",
                         disabled && key !== todayKey ? "text-[#708090]/50" : "",
-                        full && !disabled ? "text-[#708090] line-through" : "",
+                        full && !past && !outside ? "text-[#708090] line-through" : "",
                       ].join(" ")}
                     >
                       {day.getDate()}
@@ -294,29 +251,7 @@ export default function ProviderAvailabilityPage() {
                 {longDate(selected, { month: "long", day: "numeric" })}
               </h2>
 
-              {/* Duration */}
-              <p className="mb-2 mt-5 text-sm font-semibold">How long do you need?</p>
-              <div className="grid grid-cols-4 gap-2">
-                {DURATIONS.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => {
-                      setDuration(d);
-                      setSlot(null);
-                    }}
-                    aria-pressed={duration === d}
-                    className={`rounded-xl border py-2 text-sm font-semibold transition ${
-                      duration === d
-                        ? "border-[#e7730b] bg-[#fff3e8] text-[#b45605]"
-                        : "border-[#e1e6ec] text-[#708090] hover:border-[#e7730b]"
-                    }`}
-                  >
-                    {d / 60}h
-                  </button>
-                ))}
-              </div>
-
+             
               {/* Provider's planned work */}
               {dayBlocks.length > 0 && (
                 <div className="mt-5 rounded-2xl bg-[#f1f4f7] p-4">
@@ -329,101 +264,32 @@ export default function ProviderAvailabilityPage() {
                         <span className="font-bold">
                           {b.fullDay ? "All day" : `${fmt(toMin(b.startTime))} – ${fmt(toMin(b.endTime))}`}
                         </span>
-                        <span className="text-[#708090]"> · working at {b.location}</span>
-                        {b.reason && <p className="text-xs text-[#708090]">{b.reason}</p>}
+                       
+                       
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
 
-              {/* Slots */}
-              <div className="mt-5">
-                {selected < todayKey ? (
-                  <p className="rounded-2xl border border-dashed border-[#cfd6de] p-6 text-center text-sm text-[#708090]">
-                    This day has passed.
-                  </p>
-                ) : dayFull ? (
-                  <div className="rounded-2xl border border-dashed border-[#cfd6de] p-6 text-center">
-                    <p className="font-semibold">Fully booked out</p>
-                    <p className="mt-1 text-sm text-[#708090]">
-                      The provider is unavailable all day. Try another date.
-                    </p>
-                  </div>
-                ) : freeCount === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#cfd6de] p-6 text-center">
-                    <p className="font-semibold">No free times</p>
-                    <p className="mt-1 text-sm text-[#708090]">
-                      Try a shorter duration or a different day.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <p className="text-sm font-semibold">
-                      Choose a start time{" "}
-                      <span className="font-normal text-[#708090]">· {freeCount} available</span>
-                    </p>
-                    {groups.map((g) => (
-                      <div key={g.label}>
-                        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#708090]">
-                          {g.label}
-                        </p>
-                        <div className="grid grid-cols-3 gap-2">
-                          {g.items.map((s) => {
-                            const active = slot === s.start && s.state === "free";
-                            return (
-                              <button
-                                key={s.start}
-                                type="button"
-                                disabled={s.state !== "free"}
-                                onClick={() => setSlot(s.start)}
-                                aria-pressed={active}
-                                title={s.state === "busy" ? "Provider is busy" : s.state === "past" ? "Already passed" : ""}
-                                className={[
-                                  "rounded-xl border py-2 text-xs font-semibold transition sm:text-sm",
-                                  active
-                                    ? "border-[#b45605] bg-[#b45605] text-white shadow-lg shadow-[#e7730b]/25"
-                                    : s.state === "free"
-                                      ? "border-[#e1e6ec] hover:border-[#e7730b] hover:bg-[#fff3e8]"
-                                      : "cursor-not-allowed border-transparent bg-[#f1f4f7] text-[#708090]/60 line-through",
-                                ].join(" ")}
-                              >
-                                {fmt(s.start)}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
 
             {/* Summary */}
             <div className="rounded-3xl border border-[#e1e6ec] bg-white p-5 shadow-xl shadow-slate-300/30">
               <h3 className="text-sm font-bold">Your selection</h3>
-              {chosen ? (
+              {selected ? (
                 <dl className="mt-3 space-y-2 text-sm">
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#708090]">Date</dt>
                     <dd className="font-semibold">{longDate(selected, { weekday: "short", month: "short", day: "numeric" })}</dd>
                   </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-[#708090]">Time</dt>
-                    <dd className="font-semibold">{fmt(chosen.start)} – {fmt(chosen.end)}</dd>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-[#708090]">Duration</dt>
-                    <dd className="font-semibold">{fmtDur(duration)}</dd>
-                  </div>
                 </dl>
               ) : (
-                <p className="mt-2 text-sm text-[#708090]">Select a day and a start time to continue.</p>
+                <p className="mt-2 text-sm text-[#708090]">Select a date to continue.</p>
               )}
               <button
                 type="button"
-                disabled={!chosen}
+                disabled={!canContinue}
                 onClick={handleContinue}
                 className="mt-4 w-full rounded-xl bg-[#b45605] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#e7730b]/25 transition hover:bg-[#e7730b] disabled:cursor-not-allowed disabled:opacity-50"
               >
