@@ -24,6 +24,27 @@ function parseIds(searchParams) {
     .slice(0, MAX_COMPARE);
 }
 
+function mapCatalogProvider(provider) {
+  const skills = Array.isArray(provider.experience?.skills)
+    ? provider.experience.skills.join(", ")
+    : "";
+
+  return {
+    id: String(provider.provider_id),
+    name: provider.name || "Provider",
+    service: provider.service_categories?.[0]?.name || "Service not listed",
+    city: provider.coverage_areas?.cities?.[0] || "Not listed",
+    years: provider.experience?.years ?? 0,
+    rating: provider.rating_average ?? 0,
+    reviews: provider.rating_count ?? 0,
+    price: null,
+    unit: null,
+    verified: true,
+    available: true,
+    skills: skills || null,
+  };
+}
+
 const ROWS = [
   { key: "service", label: "Service" },
   { key: "price", label: "Starting price" },
@@ -39,9 +60,12 @@ export default function CompareClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialIds = useMemo(() => parseIds(searchParams), [searchParams]);
+
   const [selectedIds, setSelectedIds] = useState(initialIds);
-  const [providers, setProviders] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [catalog, setCatalog] = useState([]);
+  const [compared, setCompared] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [compareLoading, setCompareLoading] = useState(false);
   const [error, setError] = useState("");
   const [needsLogin, setNeedsLogin] = useState(false);
 
@@ -59,24 +83,54 @@ export default function CompareClient() {
   useEffect(() => {
     let cancelled = false;
 
+    async function loadCatalog() {
+      setCatalogLoading(true);
+      try {
+        const response = await serviceService.getPublicProviders();
+        const list = response?.data || response?.providers || [];
+        const mapped = Array.isArray(list) ? list.map(mapCatalogProvider) : [];
+        if (!cancelled) {
+          setCatalog(mapped);
+          // Drop selected ids that are not in the live catalog (old URL leftovers).
+          const validIds = new Set(mapped.map((p) => p.id));
+          setSelectedIds((prev) => prev.filter((id) => validIds.has(String(id))));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Could not load providers.");
+          setCatalog([]);
+        }
+      } finally {
+        if (!cancelled) setCatalogLoading(false);
+      }
+    }
+
+    loadCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
     async function loadComparedProviders() {
       if (!selectedIds.length) {
-        setProviders([]);
-        setError("");
+        setCompared([]);
         setNeedsLogin(false);
-        setLoading(false);
+        setCompareLoading(false);
         return;
       }
 
-      setLoading(true);
-      setError("");
+      setCompareLoading(true);
       setNeedsLogin(false);
 
       try {
         const response = await serviceService.compareProviders(selectedIds);
         const list = response?.data?.providers || response?.providers || [];
         if (!cancelled) {
-          setProviders(Array.isArray(list) ? list : []);
+          setCompared(Array.isArray(list) ? list : []);
+          setError("");
         }
       } catch (err) {
         if (cancelled) return;
@@ -86,9 +140,9 @@ export default function CompareClient() {
         } else {
           setError(err?.message || "Could not load provider comparison.");
         }
-        setProviders([]);
+        setCompared([]);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setCompareLoading(false);
       }
     }
 
@@ -98,13 +152,19 @@ export default function CompareClient() {
     };
   }, [selectedIds]);
 
-  const selected = useMemo(
-    () =>
-      selectedIds
-        .map((id) => providers.find((p) => String(p.id) === String(id)))
-        .filter(Boolean),
-    [selectedIds, providers]
-  );
+  const selected = useMemo(() => {
+    const byId = new Map(
+      [...catalog, ...compared].map((provider) => [String(provider.id), provider])
+    );
+
+    return selectedIds
+      .map((id) => {
+        const fromCompare = compared.find((p) => String(p.id) === String(id));
+        const fromCatalog = byId.get(String(id));
+        return fromCompare || fromCatalog || null;
+      })
+      .filter(Boolean);
+  }, [selectedIds, catalog, compared]);
 
   const best = useMemo(() => {
     if (!selected.length) {
@@ -115,8 +175,12 @@ export default function CompareClient() {
     const byPrice = withPrice.length
       ? [...withPrice].sort((a, b) => Number(a.price) - Number(b.price))[0]
       : null;
-    const byRating = [...selected].sort((a, b) => Number(b.rating) - Number(a.rating))[0];
-    const byYears = [...selected].sort((a, b) => Number(b.years) - Number(a.years))[0];
+    const byRating = [...selected].sort(
+      (a, b) => Number(b.rating) - Number(a.rating)
+    )[0];
+    const byYears = [...selected].sort(
+      (a, b) => Number(b.years) - Number(a.years)
+    )[0];
 
     return {
       priceId: byPrice?.id || null,
@@ -126,14 +190,16 @@ export default function CompareClient() {
   }, [selected]);
 
   function addProvider(id) {
+    const nextId = String(id);
     setSelectedIds((prev) => {
-      if (prev.includes(id) || prev.length >= MAX_COMPARE) return prev;
-      return [...prev, id];
+      if (prev.includes(nextId) || prev.length >= MAX_COMPARE) return prev;
+      return [...prev, nextId];
     });
   }
 
   function removeProvider(id) {
-    setSelectedIds((prev) => prev.filter((item) => item !== id));
+    const nextId = String(id);
+    setSelectedIds((prev) => prev.filter((item) => item !== nextId));
   }
 
   function clearAll() {
@@ -315,33 +381,25 @@ export default function CompareClient() {
         <section className="mb-6 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-extrabold">Selected providers</h2>
+              <h2 className="text-lg font-extrabold">Add providers</h2>
               <p className="mt-1 text-xs text-[#64748B]">
                 Selected {selectedIds.length}/{MAX_COMPARE}
               </p>
             </div>
           </div>
 
-          {loading ? (
+          {catalogLoading ? (
             <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#64748B]">
-              Loading providers...
+              Loading providers from MongoDB...
             </div>
-          ) : !selectedIds.length ? (
+          ) : !catalog.length ? (
             <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#9A3412]">
-              No providers selected yet. Browse services and open compare with
-              provider ids, for example{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-[11px]">
-                /services/compare?ids=id1,id2
-              </code>
-              .
-            </div>
-          ) : providers.length === 0 ? (
-            <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#9A3412]">
-              No eligible providers found for the selected ids.
+              No eligible providers found. Providers must be Active, Verified,
+              and have a completed profile.
             </div>
           ) : (
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {providers.map((provider) => {
+              {catalog.map((provider) => {
                 const isSelected = selectedIds.includes(String(provider.id));
                 const isFull = selectedIds.length >= MAX_COMPARE && !isSelected;
 
@@ -358,13 +416,12 @@ export default function CompareClient() {
                       <div>
                         <h3 className="text-sm font-extrabold">{provider.name}</h3>
                         <p className="mt-1 text-[11px] text-[#64748B]">
-                          {provider.service || "Service not listed"} · 📍{" "}
-                          {provider.city || "Not listed"}
+                          {provider.service} · 📍 {provider.city}
                         </p>
                       </div>
                       {provider.verified && (
                         <span className="rounded-full bg-green-50 px-2 py-1 text-[10px] font-bold text-[#15803D]">
-                          ✓
+                          Verified
                         </span>
                       )}
                     </div>
@@ -373,7 +430,7 @@ export default function CompareClient() {
                       <span className="font-bold text-amber-500">
                         ★ {provider.rating ?? 0}
                       </span>{" "}
-                      · {provider.years ?? 0} yrs · {money(provider.price)}
+                      · {provider.years ?? 0} yrs
                     </p>
 
                     <button
@@ -411,13 +468,13 @@ export default function CompareClient() {
             Best values are highlighted for price, rating and experience.
           </p>
 
-          {loading ? (
+          {compareLoading ? (
             <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#64748B]">
               Loading comparison...
             </div>
-          ) : !selected.length ? (
+          ) : selected.length < 2 ? (
             <div className="mt-5 rounded-xl bg-[#FFF7ED] p-5 text-sm text-[#9A3412]">
-              No providers selected. Add at least two providers to compare.
+              No providers selected. Add at least two providers above to compare.
             </div>
           ) : (
             <div className="mt-5 overflow-x-auto">
