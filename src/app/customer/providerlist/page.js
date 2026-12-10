@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { getCustomerProviderList } from "@/services/publicProviderService";
 import { assetUrl } from "@/services/providerService";
+import ProviderAvailability from "@/components/schedule/ProviderAvailability";
 import { BriefcaseBusiness } from "lucide-react";
 export default function CustomerProvidersPage() {
   const [providers, setProviders] = useState([]);
@@ -12,6 +13,8 @@ export default function CustomerProvidersPage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("rating");
+  const [selectedId, setSelectedId] = useState(null);
+  const panelRef = useRef(null);
 
   useEffect(() => {
     fetchProviders();
@@ -78,6 +81,192 @@ export default function CustomerProvidersPage() {
     });
   }, [providers, query, category, sort]);
 
+  // Open, switch or close the calendar with animation
+  const showAvailability = (id) => {
+    const update = () => {
+      flushSync(() => setSelectedId(id));
+      if (id !== null) {
+        panelRef.current?.scrollIntoView({ behavior: "instant", block: "start" });
+      }
+    };
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Older browsers, or users who turned motion off: change without animation
+    if (!document.startViewTransition || reduceMotion) {
+      update();
+      return;
+    }
+
+    document.startViewTransition(update);
+  };
+
+  // The opened provider goes on top; all others move below it
+  const selectedProvider = providers.find((p) => p.provider_id === selectedId);
+  const others = visible.filter((p) => p.provider_id !== selectedId);
+
+  const renderCard = (provider) => {
+    const rating = Number(provider.rating_average || 0);
+    const phoneNumber = provider.phone_number?.trim();
+    const phoneLink = phoneNumber?.replace(/[^\d+]/g, "");
+    const services = provider.service_categories || [];
+    const isOpen = provider.provider_id === selectedId;
+
+    return (
+      <article
+        key={provider.provider_id}
+        // Same name before and after the move, so the browser glides the card
+        style={{ viewTransitionName: `provider-${provider.provider_id}` }}
+        className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-white p-5 shadow-sm transition duration-300 ${
+          isOpen
+            ? "border-[#e7730b] ring-2 ring-[#fa7814]/20"
+            : "border-[#e1e6ec] hover:-translate-y-1 hover:border-[#fa7814]/50 hover:shadow-xl hover:shadow-[#e7730b]/10"
+        }`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="ml-1.5 inline-block h-4 w-4 align-[-2px] text-[#e7730b]"
+          fill="currentColor"
+          aria-label="Verified"
+        >
+          <path d="M12 2l2.4 2.1 3.2-.3 1 3 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3-3.2-.3L12 22l-2.4-2.1-3.2.3-1-3-2.7-1.8 1-3.1-1-3.1L5.4 7.8l1-3 3.2.3Z" />
+          <path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {/* Top accent */}
+        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#e7730b] to-[#fa7814] opacity-0 transition group-hover:opacity-100" />
+
+        {/* Identity: avatar, NAME, BUSINESS TYPE */}
+        <div className="flex items-start gap-4">
+          <img
+            src={assetUrl(provider.profile_image) || "/images/default-avatar.svg"}
+            alt={provider.name}
+            className="h-16 w-16 shrink-0 rounded-full border-2 border-[#fff3e8] bg-[#f1f4f7] object-cover shadow"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = "/images/default-avatar.svg";
+            }}
+          />
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              {/* Full name - wraps instead of cutting */}
+              <h2 className="min-w-0 break-words text-lg font-extrabold capitalize leading-tight tracking-tight text-[#27313c]">
+                {provider.name}
+              </h2>
+
+              <div className="flex flex-col items-start gap-1.5">
+                {/* Rating */}
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f1f4f7] px-2 py-0.5 text-xs font-bold text-[#27313c]">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#fa7814]" fill="currentColor">
+                    <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9Z" />
+                  </svg>
+                  {rating.toFixed(1)}
+                </span>
+
+                {/* Business Type */}
+                <p className="inline-flex max-w-full items-center gap-1 rounded-lg bg-[#fff3e8] px-2 py-1 text-[11px] font-normal capitalize leading-snug text-[#b45605]">
+                  <BriefcaseBusiness className="h-2.5 w-2.5 shrink-0" strokeWidth={2} />
+                  <span className="break-words">{provider.provider_type}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* SERVICES */}
+        <div className="mt-5">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#708090]">
+            Services offered
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {services.length > 0 ? (
+              services.slice(0, 6).map((c) => (
+                <span
+                  key={c.id}
+                  className="rounded-full border border-[#fa7814]/30 bg-white px-3 py-1 text-xs font-semibold text-[#27313c] shadow-sm transition group-hover:border-[#e7730b] group-hover:bg-[#fff3e8] group-hover:text-[#b45605]"
+                >
+                  {c.name}
+                </span>
+              ))
+            ) : (
+              <span className="text-sm text-[#708090]/70">No services provided</span>
+            )}
+            {services.length > 6 && (
+              <span className="rounded-full bg-[#f1f4f7] px-3 py-1 text-xs font-bold text-[#708090]">
+                +{services.length - 6} more
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Bio */}
+        <p className="mt-4 line-clamp-2 text-xs leading-5 text-[#5b6875]">
+          {provider.experience?.bio || "No description available."}
+        </p>
+
+        {/* Experience + reviews + phone */}
+        <div className="mt-4 flex flex-nowrap items-center gap-x-3 text-xs font-medium text-[#5b6875]">
+          <span className="inline-flex whitespace-nowrap items-center gap-1.5">
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#e7730b]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            {provider.experience?.years || 0}{" "}
+            {provider.experience?.years === 1 ? "year" : "years"} experience
+          </span>
+
+          {phoneNumber && phoneLink && (
+            <a
+              href={`tel:${phoneLink}`}
+              className="inline-flex whitespace-nowrap items-center gap-1.5 font-semibold text-[#27313c] hover:text-[#b45605]"
+              aria-label={`Call ${provider.name} at ${phoneNumber}`}
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#e7730b]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 8.9a16 16 0 0 0 6 6l1.2-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.8 2.1Z" />
+              </svg>
+              {phoneNumber}
+            </a>
+          )}
+        </div>
+
+        {/* Coverage */}
+        <div className="mt-4 flex items-center gap-2.5 rounded-xl bg-[#f7f9fb] p-2.5">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-[#e7730b] shadow-sm">
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+          </span>
+          <p className="line-clamp-2 min-w-0 text-xs font-semibold text-[#27313c]">
+            {provider.coverage_areas?.areas?.length > 0
+              ? provider.coverage_areas.areas
+                  .flatMap((area) => area.split(","))
+                  .map((area) => area.trim())
+                  .filter(Boolean)
+                  .join(", ")
+              : "Coverage not provided"}
+          </p>
+        </div>
+
+        {/* CTA */}
+        <div className="mt-auto pt-5">
+          <button
+            type="button"
+            onClick={() => showAvailability(isOpen ? null : provider.provider_id)}
+            aria-expanded={isOpen}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#e7730b] px-4 py-3 text-sm font-bold text-white shadow-md shadow-[#e7730b]/25 transition hover:bg-[#b45605]"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M8 3v4M16 3v4M3 10h18" />
+            </svg>
+            {isOpen ? "Close Availability" : "Check Availability"}
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   /* ---------- Error ---------- */
   if (error) {
     return (
@@ -110,10 +299,28 @@ export default function CustomerProvidersPage() {
           "radial-gradient(900px 380px at 15% -80px, rgba(250,120,20,0.10), transparent 70%), radial-gradient(700px 320px at 95% -60px, rgba(112,128,144,0.12), transparent 70%)",
       }}
     >
-      <div >
-       
-       
+      <style>{`
+        ::view-transition-group(*) {
+          animation-duration: 450ms;
+          animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        /* Calendar slides in from the right when it opens */
+        ::view-transition-new(availability):only-child {
+          animation: availability-in 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        /* ...and slides back out when it closes */
+        ::view-transition-old(availability):only-child {
+          animation: availability-out 250ms ease-in both;
+        }
+        @keyframes availability-in {
+          from { opacity: 0; transform: translateX(60px); }
+        }
+        @keyframes availability-out {
+          to { opacity: 0; transform: translateX(60px); }
+        }
+      `}</style>
 
+      <div>
         {/* ---------- Search / filter bar ---------- */}
         <div className="rounded-2xl border border-[#e1e6ec] bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 md:flex-row">
@@ -201,8 +408,25 @@ export default function CustomerProvidersPage() {
             </div>
           )}
 
+          {/* Selected provider (left) + availability (right) */}
+          {!loading && selectedProvider && (
+            <div
+              ref={panelRef}
+              className="mb-6 grid scroll-mt-4 grid-cols-1 items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]"
+            >
+              {renderCard(selectedProvider)}
+              <div className="min-w-0" style={{ viewTransitionName: "availability" }}>
+                <ProviderAvailability
+                  key={selectedProvider.user_id}
+                  providerId={selectedProvider.user_id}
+                  onClose={() => showAvailability(null)}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Empty state */}
-          {!loading && visible.length === 0 && (
+          {!loading && visible.length === 0 && !selectedProvider && (
             <div className="rounded-3xl border border-dashed border-[#cfd6de] bg-white p-14 text-center">
               <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-[#fff3e8] text-[#e7730b]">
                 <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -234,172 +458,9 @@ export default function CustomerProvidersPage() {
           )}
 
           {/* Provider cards */}
-          {!loading && visible.length > 0 && (
+          {!loading && others.length > 0 && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {visible.map((provider) => {
-                const cities = provider.coverage_areas?.cities || [];
-                const regions = provider.coverage_areas?.regions || [];
-                const areas = provider.coverage_areas?.areas || [];
-                const places = [...cities, ...areas, ...regions];
-                const rating = Number(provider.rating_average || 0);
-                const phoneNumber = provider.phone_number?.trim();
-                const phoneLink = phoneNumber?.replace(/[^\d+]/g, "");
-                const services = provider.service_categories || [];
-
-                return (
-                  <article
-                    key={provider.provider_id}
-                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#e1e6ec] bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#fa7814]/50 hover:shadow-xl hover:shadow-[#e7730b]/10"
-                  >
-
-                    <svg
-          viewBox="0 0 24 24"
-          className="ml-1.5 inline-block h-4 w-4 align-[-2px] text-[#e7730b]"
-          fill="currentColor"
-          aria-label="Verified"
-        >
-          <path d="M12 2l2.4 2.1 3.2-.3 1 3 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1 3-3.2-.3L12 22l-2.4-2.1-3.2.3-1-3-2.7-1.8 1-3.1-1-3.1L5.4 7.8l1-3 3.2.3Z" />
-          <path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-                    {/* Top accent */}
-                    <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#e7730b] to-[#fa7814] opacity-0 transition group-hover:opacity-100" />
-
-                    {/* Identity: avatar, NAME, BUSINESS TYPE */}
-           {/* Identity: avatar, NAME, BUSINESS TYPE */}
-<div className="flex items-start gap-4">
-  <img
-    src={assetUrl(provider.profile_image) || "/images/default-avatar.svg"}
-    alt={provider.name}
-    className="h-16 w-16 shrink-0 rounded-full border-2 border-[#fff3e8] bg-[#f1f4f7] object-cover shadow"
-    onError={(e) => {
-      e.currentTarget.onerror = null;
-      e.currentTarget.src = "/images/default-avatar.svg";
-    }}
-  />
-
-  <div className="min-w-0 flex-1">
-    <div className="flex items-start justify-between gap-2">
-      {/* Full name - wraps instead of cutting */}
-   <h2 className="min-w-0 break-words text-lg font-extrabold capitalize leading-tight tracking-tight text-[#27313c]">
-        {provider.name}
-        
-      </h2>
-
-    <div className="flex flex-col items-start gap-1.5">
-
-  {/* Rating */}
-  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f1f4f7] px-2 py-0.5 text-xs font-bold text-[#27313c]">
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#fa7814]" fill="currentColor">
-      <path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9Z" />
-    </svg>
-    {rating.toFixed(1)}
-  </span>
-
-  {/* Business Type */}
-  <p className="inline-flex max-w-full items-center gap-1 rounded-lg bg-[#fff3e8] px-2 py-1 text-[11px] font-normal capitalize leading-snug text-[#b45605]">
-    <BriefcaseBusiness className="h-2.5 w-2.5 shrink-0" strokeWidth={2} />
-    <span className="break-words">{provider.provider_type}</span>
-  </p>
-
-</div>
-    </div>
-
-    {/* Full business type - wraps instead of cutting */}
-
-  </div>
-</div>
-
-                    {/* SERVICES */}
-                    <div className="mt-5">
-                      <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#708090]">
-                        Services offered
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {services.length > 0 ? (
-                          services.slice(0, 6).map((c) => (
-                            <span
-                              key={c.id}
-                              className="rounded-full border border-[#fa7814]/30 bg-white px-3 py-1 text-xs font-semibold text-[#27313c] shadow-sm transition group-hover:border-[#e7730b] group-hover:bg-[#fff3e8] group-hover:text-[#b45605]"
-                            >
-                              {c.name}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="text-sm text-[#708090]/70">No services provided</span>
-                        )}
-                        {services.length > 6 && (
-                          <span className="rounded-full bg-[#f1f4f7] px-3 py-1 text-xs font-bold text-[#708090]">
-                            +{services.length - 6} more
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Bio */}
-                    <p className="mt-4 line-clamp-2 text-xs leading-5 text-[#5b6875]">
-                      {provider.experience?.bio || "No description available."}
-                    </p>
-
-                    {/* Experience + reviews + phone */}
-                    <div className="mt-4 flex flex-nowrap items-center gap-x-3 text-xs font-medium text-[#5b6875]">
-                      <span className="inline-flex whitespace-nowrap items-center gap-1.5">
-                        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#e7730b]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                        {provider.experience?.years || 0}{" "}
-                        {provider.experience?.years === 1 ? "year" : "years"} experience
-                      </span>
-                      
-                      {phoneNumber && phoneLink && (
-                        <a
-                          href={`tel:${phoneLink}`}
-                          className="inline-flex whitespace-nowrap items-center gap-1.5 font-semibold text-[#27313c] hover:text-[#b45605]"
-                          aria-label={`Call ${provider.name} at ${phoneNumber}`}
-                        >
-                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-[#e7730b]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 8.9a16 16 0 0 0 6 6l1.2-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.8 2.1Z" />
-                          </svg>
-                          {phoneNumber}
-                        </a>
-                      )}
-                    </div>
-
-                    {/* Coverage */}
-                    <div className="mt-4 flex items-center gap-2.5 rounded-xl bg-[#f7f9fb] p-2.5">
-                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-[#e7730b] shadow-sm">
-                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z" />
-                          <circle cx="12" cy="10" r="2.5" />
-                        </svg>
-                      </span>
-                    <p className="line-clamp-2 min-w-0 text-xs font-semibold text-[#27313c]">
-  {provider.coverage_areas?.areas?.length > 0
-    ? provider.coverage_areas.areas
-        .flatMap((area) => area.split(","))
-        .map((area) => area.trim())
-        .filter(Boolean)
-        .join(", ")
-    : "Coverage not provided"}
-</p>
-                    </div>
-
-                    {/* CTA */}
-                    <div className="mt-auto pt-5">
-                      <Link
-                        href={`/customer/availability/${provider.user_id}`}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-[#e7730b] px-4 py-3 text-sm font-bold text-white shadow-md shadow-[#e7730b]/25 transition hover:bg-[#b45605]"
-                      >
-                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="3" y="5" width="18" height="16" rx="3" />
-                          <path d="M8 3v4M16 3v4M3 10h18" />
-                        </svg>
-                        Check Availability
-                      </Link>
-                    </div>
-                  </article>
-                );
-              })}
+              {others.map(renderCard)}
             </div>
           )}
         </main>

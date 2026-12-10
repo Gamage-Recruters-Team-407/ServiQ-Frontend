@@ -3,9 +3,22 @@
 
 import { useEffect, useRef } from "react";
 import { Left, Right } from "./icons";
-import { addDays, addMonths, formatDate, formatTime, monthGrid, toKey, fromKey } from "@/utils/dateUtils";
+import { addDays, addMonths, formatDate, formatTime, toKey, fromKey } from "@/utils/dateUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function getMonthCells(month) {
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const firstWeekday = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+
+  return Array.from({ length: cellCount }, (_, index) => {
+    const day = index - firstWeekday + 1;
+    return day < 1 || day > daysInMonth ? null : new Date(year, monthIndex, day);
+  });
+}
 
 export default function ScheduleCalendar({
   month, onMonthChange, selected, onSelect, onAdd, byDate, todayKey, loading,
@@ -42,12 +55,13 @@ export default function ScheduleCalendar({
   };
 
 const navButton = "rounded-xl border border-gray-200 p-2 text-gray-600 transition hover:border-[#F97316] hover:text-[#F97316]";
+  const displayedMonth = month || new Date();
 
   return (
     <section className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <h2 className="text-lg font-bold text-gray-800 sm:text-xl">
-          {(month || new Date()).toLocaleDateString("en-US", {
+          {displayedMonth.toLocaleDateString("en-US", {
             month: "long",
             year: "numeric",
           })}
@@ -68,10 +82,13 @@ const navButton = "rounded-xl border border-gray-200 p-2 text-gray-600 transitio
       </div>
 
       <div ref={gridRef} onKeyDown={onKeyDown} className="grid grid-cols-7 gap-px bg-gray-200">
-        {monthGrid(month || new Date()).map((day) => {
+        {getMonthCells(displayedMonth).map((day, index) => {
+          if (!day) {
+            return <div key={`empty-${index}`} aria-hidden="true" className="min-h-16 bg-gray-50 sm:min-h-28" />;
+          }
+
           const key = toKey(day);
           const items = byDate[key] || [];
-          const outside = day.getMonth() !== month.getMonth();
           const isSelected = key === selected;
           const isToday = key === todayKey;
           const isPast = key < todayKey;
@@ -89,13 +106,13 @@ const navButton = "rounded-xl border border-gray-200 p-2 text-gray-600 transitio
               onDoubleClick={() => !isPast && !fullDay && onAdd(key)}
               className={[
                 "relative flex min-h-16 min-w-0 flex-col items-stretch justify-start gap-1 p-1.5 text-left outline-none transition sm:min-h-28 sm:p-2",
-                outside || isPast ? "bg-gray-50" : "bg-white hover:bg-[#FFEDD5]",
+                isPast ? "bg-gray-50" : "bg-white hover:bg-[#FFEDD5]",
                 isSelected ? "z-10 ring-2 ring-inset ring-[#F97316]" : "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400",
               ].join(" ")}
             >
               <span className={[
                 "grid h-7 w-7 place-items-center rounded-full text-sm font-semibold",
-                isToday ? "bg-[#F97316] text-white shadow" : outside || isPast ? "text-gray-400" : "text-gray-800",
+                isToday ? "bg-[#F97316] text-white shadow" : isPast ? "text-gray-400" : "text-gray-800",
               ].join(" ")}>
                 {day.getDate()}
               </span>
