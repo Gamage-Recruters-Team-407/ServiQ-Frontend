@@ -7,6 +7,8 @@ import { bookingService } from "@/services/bookingService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import BookingStatusTimeline from "@/components/booking/BookingStatusTimeline";
 import ReasonModal from "@/components/booking/ReasonModal";
+import ModuleLinkButton from "@/components/booking/ModuleLinkButton";
+import { BOOKING_LINKS } from "@/components/booking/bookingLinks";
 import StateMessage from "@/components/booking/StateMessage";
 import {
   formatDateTime,
@@ -182,6 +184,9 @@ export default function ProviderBookingDetailsPage() {
   const reasonTitle = booking.cancellation_reason ? "Cancelled by the customer" : "Rejection reason";
   const status = String(booking.booking_status || "").toUpperCase();
   const isActiveJob = ["ACCEPTED", "CONFIRMED", "IN_PROGRESS"].includes(status);
+  // Link to Dev9's chat
+  const showChat = !["CANCELLED", "REJECTED"].includes(status);
+  const chatHref = BOOKING_LINKS.providerChat ? BOOKING_LINKS.providerChat(id) : null;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -281,6 +286,14 @@ export default function ProviderBookingDetailsPage() {
               </p>
             )}
           </Card>
+
+          {showChat && (
+            <Card title="Messages">
+              <div className="flex flex-col">
+                <ModuleLinkButton href={chatHref} label="Message customer" disabledHint="Messaging is coming soon" />
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
 
