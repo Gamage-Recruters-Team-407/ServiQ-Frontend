@@ -18,7 +18,6 @@ export default function AISearchPanel() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [searchResult, setSearchResult] = useState(null);
-  const [feedbackMap, setFeedbackMap] = useState({});
 
   async function runAISearch(rawText) {
     const trimmed = String(rawText || "").trim();
@@ -85,15 +84,11 @@ export default function AISearchPanel() {
     setSearchResult(null);
   }
 
-  function handleFeedback(serviceId, vote) {
-    setFeedbackMap((prev) => ({ ...prev, [serviceId]: vote }));
-  }
-
   const intent = searchResult?.intent;
   const results = searchResult?.results || [];
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+    <section className="mt-6 w-full">
       <div className="rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -244,8 +239,6 @@ export default function AISearchPanel() {
                   <AIRecommendationCard
                     key={item.serviceId}
                     item={item}
-                    feedbackVote={feedbackMap[item.serviceId]}
-                    onFeedback={handleFeedback}
                   />
                 ))}
               </div>

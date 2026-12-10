@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import AISearchPanel from "@/components/ai/AISearchPanel";
 
 // Fictional data: for this frontend demo only.
 const services = [
@@ -520,6 +521,8 @@ export default function ServiceDetailsPage() {
             Fictional providers and prices · No real bookings
           </span>
         </div>
+
+        <AISearchPanel />
 
         <div className="mt-6! grid items-start gap-6 lg:grid-cols-[310px_minmax(0,1fr)]">
           {/* LEFT SIDEBAR: SERVICE BROWSER */}
