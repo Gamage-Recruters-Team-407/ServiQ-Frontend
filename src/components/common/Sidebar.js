@@ -41,7 +41,7 @@ const PORTAL_SIDEBAR_DATA = {
       },
       {
         href: "/admin/analytics",
-        label: "Analytics Dashboard",
+        label: "Analytics & Reports",
         icon: TrendingUp,
       },
       {
@@ -234,7 +234,7 @@ export default function Sidebar({ variant = "admin" }) {
         </button>
       </div>
 
-      <div className="hidden lg:block shrink-0">{sidebarBody}</div>
+      <div className="hidden lg:flex shrink-0">{sidebarBody}</div>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
