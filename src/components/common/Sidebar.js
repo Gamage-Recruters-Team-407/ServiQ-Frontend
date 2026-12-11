@@ -22,6 +22,7 @@ import {
   Star,
   UserCheck,
   User,
+  GitCompareArrows,
   Menu,
   X,
 } from "lucide-react";
@@ -106,6 +107,7 @@ const PORTAL_SIDEBAR_DATA = {
       { href: "/provider/services", label: "My Services", icon: Wrench },
       { href: "/provider/schedule", label: "My Schedule", icon: Clock },
       { href: "/provider/bookings", label: "Bookings", icon: CalendarCheck },
+      { href: "/provider/progress", label: "Service Progress", icon: Clock },
       { href: "/provider/messages", label: "Messages", icon: MessageSquare },
       { href: "/provider/earnings", label: "Earnings", icon: TrendingUp },
       { href: "/provider/payouts", label: "Payouts", icon: Wallet },
@@ -122,6 +124,7 @@ const PORTAL_SIDEBAR_DATA = {
     links: [
       { href: "/customer/dashboard", label: "Dashboard", icon: LayoutGrid },
       { href: "/customer/providerlist", label: "Find Providers", icon: User },
+      { href: "/customer/compare", label: "Compare Providers", icon: GitCompareArrows },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
       { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },
@@ -138,7 +141,7 @@ export default function Sidebar({ variant = "admin" }) {
 
   const config = PORTAL_SIDEBAR_DATA[variant] || PORTAL_SIDEBAR_DATA.admin;
 
-  const checkActive = (href) => pathname === href;
+  const checkActive = (href) => pathname === href || pathname.startsWith(`${href}/`);
 
   const sidebarBody = (
     <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between min-h-screen">

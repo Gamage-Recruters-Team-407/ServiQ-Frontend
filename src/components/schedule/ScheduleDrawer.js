@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -72,21 +73,28 @@ export default function ScheduleDrawer({
       label={schedule ? "Edit schedule" : "Add schedule"}
       className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl"
     >
-      <form onSubmit={submit} className="space-y-5 p-6">
+      <form onSubmit={submit} className="space-y-5 p-6 bg-[#FFFFFF] text-[#0F172A]">
         <header className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold">{schedule ? "Edit schedule" : "Add schedule"}</h2>
-            <p className="mt-1 text-sm text-slategray">
+            <h2 className="text-xl font-bold text-[#0F172A]">
+              {schedule ? "Edit schedule" : "Add schedule"}
+            </h2>
+            <p className="mt-1 text-sm text-[#64748B]">
               {formatDate(form.date, { weekday: "long", month: "long", day: "numeric" })}
             </p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close"
-            className="rounded-lg px-3 py-1 text-xl text-slategray hover:bg-slategray-soft disabled:opacity-50">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            aria-label="Close"
+            className="rounded-lg px-3 py-1 text-xl text-[#64748B] hover:bg-[#FFF7ED] hover:text-[#0F172A] disabled:opacity-50"
+          >
             ×
           </button>
         </header>
 
-        <label className="block text-sm font-medium">
+        <label className="block text-sm font-medium text-[#0F172A]">
           Date
           <input
             type="date"
@@ -95,44 +103,65 @@ export default function ScheduleDrawer({
             min={todayKey}
             onChange={update}
             required
-            className="mt-1 w-full rounded-xl border border-slategray-line px-3 py-2.5"
+            className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2.5 text-[#0F172A] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#FFEDD5]"
           />
         </label>
 
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" name="fullDay" checked={form.fullDay} onChange={update}
-            className="h-4 w-4 accent-christine" />
+        <label className="flex items-center gap-2 text-sm font-medium text-[#0F172A]">
+          <input
+            type="checkbox"
+            name="fullDay"
+            checked={form.fullDay}
+            onChange={update}
+            className="h-4 w-4 accent-[#F97316]"
+          />
           Block the full day
         </label>
 
         {!form.fullDay && (
           <div className="grid grid-cols-2 gap-3">
-            <label className="text-sm font-medium">
+            <label className="text-sm font-medium text-[#0F172A]">
               Start time
-              <input type="time" name="startTime" value={form.startTime} onChange={update} required
-                className="mt-1 w-full rounded-xl border border-slategray-line px-3 py-2.5" />
+              <input
+                type="time"
+                name="startTime"
+                value={form.startTime}
+                onChange={update}
+                required
+                className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2.5 text-[#0F172A] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#FFEDD5]"
+              />
             </label>
-            <label className="text-sm font-medium">
+            <label className="text-sm font-medium text-[#0F172A]">
               End time
-              <input type="time" name="endTime" value={form.endTime} onChange={update} required
-                className="mt-1 w-full rounded-xl border border-slategray-line px-3 py-2.5" />
+              <input
+                type="time"
+                name="endTime"
+                value={form.endTime}
+                onChange={update}
+                required
+                className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2.5 text-[#0F172A] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#FFEDD5]"
+              />
             </label>
           </div>
         )}
 
         {invalidTime && (
-          <p role="alert" className="text-sm text-red-700">Choose an end time later than the start time.</p>
+          <p role="alert" className="text-sm text-[#DC2626]">
+            Choose an end time later than the start time.
+          </p>
         )}
         {invalidDate && (
-          <p role="alert" className="text-sm text-red-700">Choose today or a future date.</p>
+          <p role="alert" className="text-sm text-[#DC2626]">
+            Choose today or a future date.
+          </p>
         )}
         {clash && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-[#DC2626]">
             This overlaps with an existing {timeLabel(clash)} schedule on this date.
           </p>
         )}
 
-        <label className="block text-sm font-medium">
+        <label className="block text-sm font-medium text-[#0F172A]">
           Location
           <input
             type="text"
@@ -142,22 +171,24 @@ export default function ScheduleDrawer({
             list="schedule-locations"
             maxLength={120}
             required
-            className="mt-1 w-full rounded-xl border border-slategray-line px-3 py-2.5"
+            className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2.5 text-[#0F172A] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#FFEDD5]"
           />
           <datalist id="schedule-locations">
-            {recentLocations.map((location) => <option key={location} value={location} />)}
+            {recentLocations.map((location) => (
+              <option key={location} value={location} />
+            ))}
           </datalist>
         </label>
 
-        <label className="block text-sm font-medium">
-          Note <span className="font-normal text-slategray">(optional)</span>
+        <label className="block text-sm font-medium text-[#0F172A]">
+          Note <span className="font-normal text-[#64748B]">(optional)</span>
           <textarea
             name="reason"
             value={form.reason}
             onChange={update}
             maxLength={200}
             rows={2}
-            className="mt-1 w-full rounded-xl border border-slategray-line px-3 py-2.5"
+            className="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2.5 text-[#0F172A] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#FFEDD5]"
           />
         </label>
 
@@ -167,15 +198,24 @@ export default function ScheduleDrawer({
           clash={Boolean(clash)}
         />
 
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-[#DC2626]">{error}</p>
+        )}
 
         <div className="flex justify-end gap-3 pt-1">
-          <button type="button" onClick={onClose} disabled={busy}
-            className="rounded-xl border border-slategray-line px-4 py-2.5 text-sm font-semibold text-slategray disabled:opacity-50">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-4 py-2.5 text-sm font-semibold text-[#64748B] transition hover:bg-[#FFF7ED] disabled:opacity-50"
+          >
             Cancel
           </button>
-          <button type="submit" disabled={!canSave}
-            className="rounded-xl bg-christine-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-christine disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={!canSave}
+            className="rounded-xl bg-[#F97316] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#EA580C] disabled:opacity-50"
+          >
             {busy ? "Saving…" : schedule ? "Save changes" : "Add schedule"}
           </button>
         </div>

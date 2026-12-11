@@ -226,7 +226,7 @@ export default function AuditLogInspectModal({ log, onClose }) {
               </span>
               <span
                 className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  log.is_routine_read
+                  log.is_routine_read || log.classification === "Routine AI Operation"
                     ? "bg-[#F1F5F9] text-[#64748B]"
                     : "border border-[#FDBA74] bg-[#FFF7ED] text-[#F97316]"
                 }`}
