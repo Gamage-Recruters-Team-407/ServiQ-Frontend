@@ -59,6 +59,13 @@ async function openPrivateFile(path) {
 }
 
 export const providerService = {
+  // ---- provider: dashboard ----
+  getDashboardSummary: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") qs.set(k, v); });
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request(`/providers/me/dashboard${suffix}`);
+  },
   // ---- provider: profile ----
   getMyProfile: () => request("/providers/me"),
   updateMyProfile: (body) => request("/providers/me", { method: "PUT", body: JSON.stringify(body) }),
