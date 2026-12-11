@@ -12,7 +12,7 @@ import {
   EyeToggleIcon,
   LockIcon,
   SocialAuthButtons,
-  UserIcon
+  UserIcon,
 } from "@/components/auth/AuthShared";
 import styles from "@/components/auth/auth.module.css";
 
@@ -71,10 +71,12 @@ export default function LoginPage() {
       const trimmed = identifier.trim();
       const isEmail = trimmed.includes("@");
       const payload = {
-        ...(isEmail ? { email: trimmed.toLowerCase() } : { phone_number: trimmed }),
+        ...(isEmail
+          ? { email: trimmed.toLowerCase() }
+          : { phone_number: trimmed }),
         identifier: trimmed,
         password,
-        remember_me: rememberMe
+        remember_me: rememberMe,
       };
 
       const response = await authService.login(payload);
@@ -84,15 +86,20 @@ export default function LoginPage() {
       if (!userData) {
         setAlert({
           type: "error",
-          message: "Authentication succeeded but no user profile was returned. Please try again."
+          message:
+            "Authentication succeeded but no user profile was returned. Please try again.",
         });
         return;
       }
 
-      if (["Suspended", "Restricted", "Inactive"].includes(userData.account_status)) {
+      if (
+        ["Suspended", "Restricted", "Inactive"].includes(
+          userData.account_status,
+        )
+      ) {
         setAlert({
           type: "error",
-          message: `Access denied: Your account is currently ${userData.account_status}. Please contact support@serviq.lk.`
+          message: `Access denied: Your account is currently ${userData.account_status}. Please contact support@serviq.lk.`,
         });
         return;
       }
@@ -100,26 +107,30 @@ export default function LoginPage() {
       if (userData.account_status === "Pending Verification") {
         setAlert({
           type: "warning",
-          message: "Your account is pending verification. Please complete verification to continue."
+          message:
+            "Your account is pending verification. Please complete verification to continue.",
         });
         return;
       }
 
-      const userRole = userData.user_role || userData.role || USER_ROLES.CUSTOMER;
+      const userRole =
+        userData.user_role || userData.role || USER_ROLES.CUSTOMER;
       login({ ...userData, role: userRole }, jwtToken || "");
       setAlert({
         type: "success",
-        message: "Signed in successfully. Redirecting to your dashboard..."
+        message: "Signed in successfully. Redirecting to your dashboard...",
       });
 
       router.push(resolveDashboardRoute(userRole));
     } catch (err) {
-      const msg = err?.message || "Unable to sign in right now. Please check your credentials and try again.";
+      const msg =
+        err?.message ||
+        "Unable to sign in right now. Please check your credentials and try again.";
       setAlert({
         type: "error",
         message: msg.includes("Failed to fetch")
           ? "Unable to reach the authentication server. Please verify the backend service is running and try again."
-          : msg
+          : msg,
       });
     } finally {
       setSubmitting(false);
@@ -129,7 +140,7 @@ export default function LoginPage() {
   const handleSocialAuth = (provider) => {
     setAlert({
       type: "info",
-      message: `${provider} single sign-on is not configured in this environment yet. Please sign in using your email or phone number.`
+      message: `${provider} single sign-on is not configured in this environment yet. Please sign in using your email or phone number.`,
     });
   };
 
@@ -141,8 +152,8 @@ export default function LoginPage() {
       heroExtra={
         <div className={styles.testimonialCard}>
           <p className={styles.testimonialQuote}>
-            &ldquo;ServiQ saved me hours. Found a licensed plumber within 10 minutes who fixed our
-            leak on the same day!&rdquo;
+            &ldquo;ServiQ saved me hours. Found a licensed plumber within 10
+            minutes who fixed our leak on the same day!&rdquo;
           </p>
           <div className={styles.testimonialAuthor}>
             <span className={styles.authorAvatar}>SP</span>
@@ -191,7 +202,9 @@ export default function LoginPage() {
             />
           </div>
           {fieldErrors.identifier && (
-            <span className={styles.fieldErrorText}>{fieldErrors.identifier}</span>
+            <span className={styles.fieldErrorText}>
+              {fieldErrors.identifier}
+            </span>
           )}
         </div>
 
@@ -235,7 +248,9 @@ export default function LoginPage() {
             </button>
           </div>
           {fieldErrors.password && (
-            <span className={styles.fieldErrorText}>{fieldErrors.password}</span>
+            <span className={styles.fieldErrorText}>
+              {fieldErrors.password}
+            </span>
           )}
         </div>
 
@@ -249,7 +264,11 @@ export default function LoginPage() {
           <span>Keep me logged in for 30 days</span>
         </label>
 
-        <button type="submit" className={styles.primaryBtn} disabled={submitting}>
+        <button
+          type="submit"
+          className={styles.primaryBtn}
+          disabled={submitting}
+        >
           {submitting ? (
             <>
               <span className={styles.spinner} aria-hidden="true" />
@@ -261,7 +280,10 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <SocialAuthButtons onProviderClick={handleSocialAuth} disabled={submitting} />
+      <SocialAuthButtons
+        onProviderClick={handleSocialAuth}
+        disabled={submitting}
+      />
 
       <p className={styles.formFooterText}>
         Don&apos;t have an account?{" "}
