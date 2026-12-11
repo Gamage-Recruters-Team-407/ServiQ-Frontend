@@ -35,9 +35,14 @@ const PORTAL_SIDEBAR_DATA = {
     footerLabel: "Admin Workspace",
     links: [
       {
+        href: "/admin/dashboard",
+        label: "Admin Dashboard",
+        icon: LayoutGrid,
+      },
+      {
         href: "/admin/analytics",
         label: "Analytics Dashboard",
-        icon: LayoutGrid,
+        icon: TrendingUp,
       },
       {
         href: "/admin/users",
@@ -73,6 +78,11 @@ const PORTAL_SIDEBAR_DATA = {
         href: "/admin/disputes",
         label: "Dispute Resolution",
         icon: Scale,
+      },
+      {
+        href: "/admin/reviews",
+        label: "Review Management",
+        icon: Star,
       },
       {
         href: "/admin/ai-monitoring",
@@ -112,6 +122,7 @@ const PORTAL_SIDEBAR_DATA = {
     links: [
       { href: "/customer/dashboard", label: "Dashboard", icon: LayoutGrid },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
+      { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },
       { href: "/customer/reviews", label: "My Reviews", icon: Star },
       { href: "/customer/disputes", label: "Disputes", icon: Scale },
@@ -126,13 +137,8 @@ export default function Sidebar({ variant = "admin" }) {
 
   const config = PORTAL_SIDEBAR_DATA[variant] || PORTAL_SIDEBAR_DATA.admin;
 
-  const checkActive = (href) => {
-    if (pathname === href) return true;
-    if (href === "/admin/analytics" && pathname === "/admin/dashboard") {
-      return true;
-    }
-    return false;
-  };
+  const checkActive = (href) =>
+    pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
 
   const sidebarBody = (
     <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between min-h-screen">

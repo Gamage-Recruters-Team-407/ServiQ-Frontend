@@ -21,10 +21,14 @@ export const earningsService = {
     apiClient(`/providers/${providerId}/earnings/summary${buildQuery(params)}`),
 
   // GET /providers/me/earnings/:earningsId
-  getEarningsById: (earningsId, providerId = "me") =>
-    apiClient(`/providers/${providerId}/earnings/${earningsId}`),
+  getEarningDetail: (earningId, providerId = "me") =>
+    apiClient(`/providers/${providerId}/earnings/${earningId}`),
 
-  // GET /providers/me/earnings/export  -> triggers a CSV download
+  // kept for backward compatibility
+  getEarningsById: (earningId, providerId = "me") =>
+    apiClient(`/providers/${providerId}/earnings/${earningId}`),
+
+  // GET /providers/me/earnings/export  -> returns the CSV text (page triggers the download)
   async exportCsv(providerId = "me", params = {}) {
     const token = typeof window !== "undefined" ? localStorage.getItem("serviq_token") : null;
     const res = await fetch(`${API_BASE_URL}/providers/${providerId}/earnings/export${buildQuery(params)}`, {
@@ -34,12 +38,6 @@ export const earningsService = {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.message || `Export failed with status ${res.status}`);
     }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `earnings-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    return res.text();
   }
 };

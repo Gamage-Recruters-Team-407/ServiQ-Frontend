@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
 
 :root {
   /* Color Palette - Orange & White design system */
@@ -57,7 +58,8 @@
   --transition-smooth: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Reset and Global Styles */
+/* Reset and Global Styles (inside @layer base so Tailwind utilities can override them) */
+@layer base {
 * {
   box-sizing: border-box;
   margin: 0;
@@ -108,6 +110,7 @@ button {
 input, select, textarea {
   font-family: inherit;
   color: inherit;
+}
 }
 
 /* Layout Utilities */

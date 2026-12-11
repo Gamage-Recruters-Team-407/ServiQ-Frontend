@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,8 +10,13 @@ import {
   RotateCcw,
   Search,
   AlertCircle,
-  BadgeCheck
+  BadgeCheck,
+  Receipt,
+  Wallet,
+  Percent,
+  TrendingUp
 } from "lucide-react";
+import EarningsKpiCard from "@/components/provider/EarningsKpiCard";
 import { earningsService } from "@/services/earningsService";
 import { EARNINGS_STATUSES } from "@/utils/constants";
 import { formatCurrency, formatDate } from "@/utils/formatters";
@@ -38,48 +43,56 @@ export default function ProviderEarningsHistoryPage() {
   const [totals, setTotals] = useState({
     gross_amount: 0,
     commission_amount: 0,
+    adjustment_amount: 0,
     net_earnings: 0,
     count: 0,
     currency: "LKR"
   });
 
-  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const [filterError, setFilterError] = useState("");
 
-  const loadHistory = useCallback(async (filters, currentPage) => {
-    try {
-      setLoading(true);
-      setError("");
-      const res = await earningsService.getProviderEarnings("me", {
-        ...filters,
-        page: currentPage,
-        limit
-      });
-      setItems(res?.data || []);
-      const resMeta = res?.meta || {};
-      setMeta({
-        page: resMeta.page || currentPage,
-        limit: resMeta.limit || limit,
-        total: resMeta.total ?? 0,
-        total_pages: resMeta.total_pages || 1
-      });
-      if (resMeta.totals) {
-        setTotals(resMeta.totals);
-      }
-    } catch (err) {
-      setError(err.message || "Unable to load earnings history.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // loading is derived: true until the current filters+page have been fetched
+  const requestKey = JSON.stringify([appliedFilters, page]);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
-    loadHistory(appliedFilters, page);
-  }, [appliedFilters, page, loadHistory]);
+    let active = true;
+    earningsService
+      .getProviderEarnings("me", { ...appliedFilters, page, limit })
+      .then((res) => {
+        if (!active) return;
+        setItems(res?.data || []);
+        const resMeta = res?.meta || {};
+        setMeta({
+          page: resMeta.page || page,
+          limit: resMeta.limit || limit,
+          total: resMeta.total ?? 0,
+          total_pages: resMeta.total_pages || 1
+        });
+        if (resMeta.totals) setTotals(resMeta.totals);
+        setError("");
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load earnings history.");
+      })
+      .finally(() => {
+        if (active) setLoadedKey(requestKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appliedFilters, page, requestKey]);
 
   const handleApplyFilters = (e) => {
     e.preventDefault();
+    if (fromInput && toInput && fromInput > toInput) {
+      setFilterError("From date cannot be later than To date.");
+      return;
+    }
+    setFilterError("");
     setPage(1);
     setAppliedFilters({
       search: searchInput.trim(),
@@ -94,6 +107,7 @@ export default function ProviderEarningsHistoryPage() {
     setFromInput("");
     setToInput("");
     setStatusInput("");
+    setFilterError("");
     setPage(1);
     setAppliedFilters({ search: "", from: "", to: "", status: "" });
   };
@@ -126,11 +140,11 @@ export default function ProviderEarningsHistoryPage() {
     : "#PRV-0000";
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-[1440px] mx-auto space-y-5">
       {/* Breadcrumb & Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#64748B] mb-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#64748B] mb-1">
             <span>Provider Portal</span>
             <ChevronRight className="w-3.5 h-3.5" />
             <Link href="/provider/earnings" className="hover:text-[#F97316]">
@@ -138,8 +152,8 @@ export default function ProviderEarningsHistoryPage() {
             </Link>
             <ChevronRight className="w-3.5 h-3.5" />
             <span className="text-[#0F172A] font-semibold">Earnings History</span>
-            <span className="ml-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0]">
-              <BadgeCheck className="w-3 h-3 text-[#F97316]" />
+            <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0]">
+              <BadgeCheck className="w-3.5 h-3.5 text-[#F97316]" />
               ID: {providerBadgeId}
             </span>
           </div>
@@ -154,16 +168,16 @@ export default function ProviderEarningsHistoryPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/provider/earnings"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-xs font-semibold text-[#0F172A] hover:bg-[#FFF7ED] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-sm font-semibold text-[#0F172A] hover:bg-[#FFF7ED] transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             Back to Dashboard
           </Link>
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={exporting || meta.total === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-[#FFFFFF] text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-[#FFFFFF] text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             {exporting ? "Exporting..." : "Export CSV"}
@@ -172,25 +186,59 @@ export default function ProviderEarningsHistoryPage() {
       </div>
 
       {error && (
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-sm">
-          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-base">
+          <AlertCircle className="w-6 h-6 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <EarningsKpiCard
+          title="Total Records"
+          value={meta.total}
+          subtitle="Matching current filters"
+          icon={Receipt}
+          accent="orange"
+        />
+        <EarningsKpiCard
+          title="Gross Amount"
+          value={formatCurrency(totals.gross_amount || 0, currency)}
+          subtitle="Paid by customers"
+          icon={Wallet}
+          accent="slate"
+        />
+        <EarningsKpiCard
+          title="Commission"
+          value={`−${formatCurrency(totals.commission_amount || 0, currency)}`}
+          subtitle="Marketplace fee deducted"
+          icon={Percent}
+          accent="amber"
+          valueColor="#DC2626"
+        />
+        <EarningsKpiCard
+          title="Net Earnings"
+          value={formatCurrency(totals.net_earnings || 0, currency)}
+          subtitle="Credited to you"
+          icon={TrendingUp}
+          accent="green"
+          valueColor="#15803D"
+        />
+      </div>
 
       {/* Transactions Card (Header + Filter Bar + Table + Pagination) */}
       <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl shadow-xs overflow-hidden">
         {/* Card Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
+            <h2 className="text-lg font-bold text-[#0F172A]">
               All Earnings Transactions
             </h2>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#64748B]">
               Showing {items.length} of {meta.total} records
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-4 text-sm">
             <span className="text-[#64748B]">
               Gross:{" "}
               <strong className="text-[#0F172A]">
@@ -203,6 +251,15 @@ export default function ProviderEarningsHistoryPage() {
                 −{formatCurrency(totals.commission_amount || 0, currency)}
               </strong>
             </span>
+            {Number(totals.adjustment_amount || 0) !== 0 && (
+              <span className="text-[#64748B]">
+                Adjustments:{" "}
+                <strong className="text-[#B45309]">
+                  {totals.adjustment_amount > 0 ? "+" : ""}
+                  {formatCurrency(totals.adjustment_amount, currency)}
+                </strong>
+              </span>
+            )}
             <span className="text-[#64748B]">
               Net:{" "}
               <strong className="text-[#15803D]">
@@ -219,7 +276,7 @@ export default function ProviderEarningsHistoryPage() {
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-4">
-              <label className="block text-xs font-semibold text-[#64748B] mb-1">
+              <label className="block text-sm font-semibold text-[#64748B] mb-1">
                 Search by Booking ID
               </label>
               <div className="relative">
@@ -241,7 +298,10 @@ export default function ProviderEarningsHistoryPage() {
               <input
                 type="date"
                 value={fromInput}
-                onChange={(e) => setFromInput(e.target.value)}
+                onChange={(e) => {
+                  setFromInput(e.target.value);
+                  setFilterError("");
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
               />
             </div>
@@ -253,7 +313,10 @@ export default function ProviderEarningsHistoryPage() {
               <input
                 type="date"
                 value={toInput}
-                onChange={(e) => setToInput(e.target.value)}
+                onChange={(e) => {
+                  setToInput(e.target.value);
+                  setFilterError("");
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
               />
             </div>
@@ -279,28 +342,34 @@ export default function ProviderEarningsHistoryPage() {
             <div className="md:col-span-2 flex items-center gap-2">
               <button
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-[#FFFFFF] text-xs font-bold transition-colors cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-[#FFFFFF] text-sm font-bold transition-colors cursor-pointer"
               >
-                <Filter className="w-3.5 h-3.5" />
+                <Filter className="w-4 h-4" />
                 Apply Filters
               </button>
               <button
                 type="button"
                 onClick={handleReset}
-                className="px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#FFF7ED] text-xs font-semibold transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#FFF7ED] text-sm font-semibold transition-colors cursor-pointer"
                 title="Reset filters"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-4 h-4" />
               </button>
             </div>
           </div>
+          {filterError && (
+            <div className="mt-3 flex items-center gap-2 text-sm font-medium text-[#DC2626]">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{filterError}</span>
+            </div>
+          )}
         </form>
 
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#FFF7ED] border-b border-[#E2E8F0] text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+              <tr className="bg-[#FFF7ED] border-b border-[#E2E8F0] text-xs font-bold uppercase tracking-wider text-[#64748B]">
                 <th className="py-3.5 px-5">Date</th>
                 <th className="py-3.5 px-4">Booking ID</th>
                 <th className="py-3.5 px-4">Service</th>
@@ -330,19 +399,24 @@ export default function ProviderEarningsHistoryPage() {
                     key={item.id}
                     className="hover:bg-[#FFF7ED]/50 transition-colors"
                   >
-                    <td className="py-3.5 px-5 text-xs text-[#64748B] whitespace-nowrap">
+                    <td className="py-3.5 px-5 text-sm text-[#64748B] whitespace-nowrap">
                       {formatDate(item.calculated_at)}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#FFF7ED] border border-[#FDBA74]/60 text-xs font-semibold text-[#F97316]">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#FFF7ED] border border-[#FDBA74]/60 text-sm font-semibold text-[#F97316]">
                         {item.booking_reference || item.booking_id?.slice(-8)}
                       </span>
+                      {item.earnings_reference && (
+                        <div className="text-xs text-[#64748B] mt-0.5">
+                          {item.earnings_reference}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-semibold text-[#0F172A]">
                         {item.service_name}
                       </div>
-                      <div className="text-xs text-[#64748B]">
+                      <div className="text-sm text-[#64748B]">
                         {item.customer_name}
                         {item.category_name ? ` • ${item.category_name}` : ""}
                       </div>
@@ -350,22 +424,42 @@ export default function ProviderEarningsHistoryPage() {
                     <td className="py-3.5 px-4 text-right font-medium text-[#0F172A] whitespace-nowrap">
                       {formatCurrency(item.transaction_amount, item.currency)}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-semibold text-[#DC2626] whitespace-nowrap">
-                      −{formatCurrency(item.commission_amount, item.currency)}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="font-semibold text-[#DC2626]">
+                        −{formatCurrency(item.commission_amount, item.currency)}
+                      </div>
+                      {item.commission_rate != null && (
+                        <div className="text-xs text-[#64748B]">
+                          {item.commission_rate}% fee
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-bold text-[#0F172A] whitespace-nowrap">
-                      {formatCurrency(item.earnings_amount, item.currency)}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="font-bold text-[#0F172A]">
+                        {formatCurrency(item.earnings_amount, item.currency)}
+                      </div>
+                      {Number(item.adjustment_amount || 0) !== 0 && (
+                        <div className="text-xs font-semibold text-[#B45309]">
+                          Adj: {item.adjustment_amount > 0 ? "+" : ""}
+                          {formatCurrency(item.adjustment_amount, item.currency)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <EarningsStatusBadge status={item.earnings_status} />
+                      {item.payout_reference && (
+                        <div className="text-xs text-[#64748B] mt-1">
+                          {item.payout_reference}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
                       <Link
                         href={`/provider/earnings/${item.id}`}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#F97316] hover:text-[#EA580C]"
+                        className="inline-flex items-center gap-1 text-sm font-bold text-[#F97316] hover:text-[#EA580C]"
                       >
                         Details
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className="w-4 h-4" />
                       </Link>
                     </td>
                   </tr>
@@ -376,12 +470,17 @@ export default function ProviderEarningsHistoryPage() {
         </div>
 
         {/* Pagination Footer */}
-        <div className="px-5 py-3.5 bg-[#FFFFFF] border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#64748B]">
-          <span>
-            Showing <strong className="text-[#0F172A]">{startIdx}</strong>–
-            <strong className="text-[#0F172A]">{endIdx}</strong> of{" "}
-            <strong className="text-[#0F172A]">{meta.total}</strong> entries
-          </span>
+        <div className="px-5 py-3.5 bg-[#FFFFFF] border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-[#64748B]">
+          <div>
+            <span>
+              Showing <strong className="text-[#0F172A]">{startIdx}</strong>–
+              <strong className="text-[#0F172A]">{endIdx}</strong> of{" "}
+              <strong className="text-[#0F172A]">{meta.total}</strong> entries
+            </span>
+            <span className="hidden md:inline text-xs text-[#94A3B8] ml-3">
+              • Read-only audit ledger (calculated earnings cannot be modified)
+            </span>
+          </div>
 
           <div className="flex items-center gap-1.5">
             <button

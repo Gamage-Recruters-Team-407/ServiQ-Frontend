@@ -5,18 +5,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useNotifications } from "@/context/NotificationContext";
 import { USER_ROLES } from "@/utils/constants";
 import LogoutButton from "@/components/auth/LogoutButton";
 
 export default function Navbar({ variant = "admin" }) {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
+  const { unreadCount, setIsOpen } = useNotifications();
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
 
   const getDashboardLink = () => {
-    if (user?.role === USER_ROLES.ADMIN) return "/admin/analytics";
-    if (user?.role === USER_ROLES.PROVIDER) return "/provider/dashboard";
-    if (user?.role === USER_ROLES.CUSTOMER) return "/customer/dashboard";
+    const activeRole = role || user?.role;
+    if (activeRole === USER_ROLES.ADMIN) return "/admin/dashboard";
+    if (activeRole === USER_ROLES.PROVIDER) return "/provider/dashboard";
+    if (activeRole === USER_ROLES.CUSTOMER) return "/customer/dashboard";
     return "/";
   };
 
@@ -84,15 +87,20 @@ export default function Navbar({ variant = "admin" }) {
         <button
           type="button"
           aria-label="Notifications"
-          onClick={() => setRoleMenuOpen((prev) => !prev)}
+          onClick={() => setIsOpen?.((prev) => !prev)}
           className="relative w-9 h-9 rounded-xl bg-[#FFFFFF] hover:bg-[#FFF7ED] border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:text-[#F97316] transition-colors cursor-pointer"
         >
           <Bell className="w-4 h-4 stroke-[2]" />
-          <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#F97316]" />
+          {(unreadCount ?? 0) > 0 && (
+            <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#F97316]" />
+          )}
         </button>
 
+        {/* Auth State */}
         {user ? (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <div
+            style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}
+          >
             <Link
               href={getDashboardLink()}
               style={{
@@ -120,9 +128,9 @@ export default function Navbar({ variant = "admin" }) {
                   fontWeight: 700,
                 }}
               >
-                {user.first_name?.[0] || "U"}
+                {user.first_name?.[0] || info.initials?.[0] || "U"}
               </div>
-              <span>{user.first_name}</span>
+              <span>{user.first_name || "User"}</span>
             </Link>
             <LogoutButton variant="navbar" />
           </div>
