@@ -348,18 +348,18 @@ export default function ProviderDashboardPage() {
       label: "Bookings",
       href: "/provider/bookings",
       Icon: Briefcase,
-      desc: "Requests & active jobs",
+      desc: "Jobs & requests",
       badge: kpis.pendingRequests ?? 0
     },
-    { label: "Earnings", href: "/provider/earnings", Icon: Wallet, desc: "Income & commissions", badge: 0 },
+    { label: "Earnings", href: "/provider/earnings", Icon: Wallet, desc: "Income & ledger", badge: 0 },
     {
       label: "Payouts",
       href: "/provider/payouts",
       Icon: CreditCard,
-      desc: "Withdrawals & history",
+      desc: "Withdraw funds",
       badge: kpis.pendingPayoutsCount ?? 0
     },
-    { label: "Profile", href: "/provider/profile", Icon: UserCheck, desc: "Account & verification", badge: 0 }
+    { label: "Profile", href: "/provider/profile", Icon: UserCheck, desc: "Verify & account", badge: 0 }
   ];
 
   return (
@@ -938,7 +938,7 @@ export default function ProviderDashboardPage() {
 
                   return (
                     <div
-                      className="flex flex-col sm:flex-row items-center gap-4"
+                      className="flex flex-col xl:flex-row items-center gap-4"
                       onMouseLeave={() => setHoveredEarningIdx(null)}
                     >
                       {/* 3D Tactile SVG Donut Chart */}
@@ -1319,7 +1319,7 @@ export default function ProviderDashboardPage() {
                   <h2 className="text-base font-bold text-[#0F172A]">Quick Actions</h2>
                   <p className="text-xs text-[#64748B] mt-0.5">Jump directly to key workspace tools</p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
                   {quickActions.map((act) => {
                     const ActIcon = act.Icon;
                     return (
