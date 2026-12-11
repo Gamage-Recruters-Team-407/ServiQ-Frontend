@@ -14,7 +14,20 @@ function Banner({ tone = "info", children }) {
 }
 
 function DocCard({ slot, file, error, onPick, onClear }) {
-  const state = error ? "border-[#DC2626] bg-[#FEF2F2]" : file ? "border-[#15803D] bg-[#F0FDF4]" : "border-dashed border-[#FDBA74] bg-[#FFF7ED]";
+  // Accepted in the last review: kept as it is, nothing to upload
+  if (slot.state === "accepted") {
+    return (
+      <div className="rounded-xl border-2 border-[#BBF7D0] bg-[#F0FDF4] p-4 text-center">
+        <p className="text-sm font-bold text-[#0F172A]">{slot.label}</p>
+        <p className="mb-3 text-xs text-[#64748B]">Checked by our team</p>
+        <span className="inline-block rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-semibold text-[#15803D]">✓ Accepted</span>
+        <p className="mt-3 text-xs text-[#64748B]">No need to upload this again.</p>
+      </div>
+    );
+  }
+  const redo = slot.state === "redo";
+  const state = error ? "border-[#DC2626] bg-[#FEF2F2]" : file ? "border-[#15803D] bg-[#F0FDF4]" : redo ? "border-[#DC2626] bg-[#FEF2F2]" : "border-dashed border-[#FDBA74] bg-[#FFF7ED]";
+  const needed = redo || slot.required;
   return (
     <div className={`rounded-xl border-2 p-4 text-center ${state}`}>
       <p className="text-sm font-bold text-[#0F172A]">{slot.label}</p>
@@ -27,8 +40,8 @@ function DocCard({ slot, file, error, onPick, onClear }) {
         </label>
         {file && <button type="button" onClick={() => onClear(slot.key)} className="text-sm font-semibold text-[#DC2626] underline">Remove</button>}
       </div>
-      <span className={`mt-3 inline-block rounded-full px-3 py-0.5 text-xs font-semibold ${slot.required ? "bg-[#FFEDD5] text-[#B45309]" : "bg-[#F1F5F9] text-[#64748B]"}`}>
-        {slot.required ? "Required" : "Optional"}
+      <span className={`mt-3 inline-block rounded-full px-3 py-0.5 text-xs font-semibold ${redo ? "bg-[#FEE2E2] text-[#DC2626]" : needed ? "bg-[#FFEDD5] text-[#B45309]" : "bg-[#F1F5F9] text-[#64748B]"}`}>
+        {redo ? "Rejected: upload again" : needed ? "Required" : "Optional"}
       </span>
       {error && <p role="alert" className="mt-2 text-xs text-[#DC2626]">{error}</p>}
     </div>
@@ -43,6 +56,8 @@ export default function ProviderVerificationPage() {
   const [consent, setConsent] = useState(false);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [openingId, setOpeningId] = useState("");
+  const [docError, setDocError] = useState("");
 
   const load = useCallback(() => {
     providerService.getMyVerification().then(setVer).catch((e) => setLoadError(e.message));
@@ -61,14 +76,16 @@ export default function ProviderVerificationPage() {
   };
   const clear = (key) => setFiles((f) => { const n = { ...f }; delete n[key]; return n; });
 
-  const requiredMissing = ver.slots.filter((s) => s.required && !files[s.key]);
+  const mustUpload = (s) => (s.must_upload !== undefined ? s.must_upload : s.required);
+  const requiredMissing = ver.slots.filter((s) => mustUpload(s) && !files[s.key]);
+  const redoSlots = ver.slots.filter((s) => s.state === "redo");
   const canSubmit = requiredMissing.length === 0 && consent && !submitting;
 
   const submit = async (e) => {
     e.preventDefault();
     setFormError("");
     const form = new FormData();
-    ver.slots.forEach((s) => { if (files[s.key]) form.append(s.key, files[s.key]); });
+    ver.slots.forEach((s) => { if (files[s.key] && s.state !== "accepted") form.append(s.key, files[s.key]); });
     setSubmitting(true);
     try {
       const updated = await providerService.submitVerification(form);
@@ -89,14 +106,31 @@ export default function ProviderVerificationPage() {
 
   const status = ver.verification_status;
 
+  const viewDoc = async (docId) => {
+    setDocError("");
+    setOpeningId(docId);
+    try {
+      await providerService.openMyDocument(docId);
+    } catch (err) {
+      setDocError(err.message || "Could not open the document.");
+    } finally {
+      setOpeningId("");
+    }
+  };
+
   return (
-    <div className="max-w-4xl space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-[#0F172A]">Verify your identity</h1>
-        <p className="mb-2 text-sm text-[#64748B]">
-          <Link href="/provider/profile" className="hover:underline">Profile</Link> &rsaquo; Verification
-        </p>
-        <p className="text-sm">Status: <StatusBadge value={status} /></p>
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0F172A]">Verify your identity</h1>
+          <p className="mb-2 text-sm text-[#64748B]">
+            <Link href="/provider/profile" className="hover:underline">Profile</Link> &rsaquo; Verification
+          </p>
+          <p className="text-sm">Status: <StatusBadge value={status} /></p>
+        </div>
+        <Link href="/provider/profile" className="rounded-lg border border-[#E2E8F0] bg-white px-5 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#FFF7ED]">
+          &larr; Back to profile
+        </Link>
       </div>
 
       {status === "Verified" && <Banner tone="ok">Your account is verified. You can now accept bookings.</Banner>}
@@ -104,20 +138,35 @@ export default function ProviderVerificationPage() {
         <Banner>Your documents are being reviewed. You will see the result here and on your profile.</Banner>
       )}
       {status === "Rejected" && (
-        <Banner tone="error">Your verification was rejected{ver.rejection_reason ? `: ${ver.rejection_reason}` : "."} Upload your documents again below.</Banner>
+        <Banner tone="error">
+          Your verification was rejected{ver.rejection_reason ? `: ${ver.rejection_reason}.` : "."}{" "}
+          {redoSlots.length > 0
+            ? `Upload only ${redoSlots.map((s) => s.label).join(", ")} again. Your other documents were accepted.`
+            : "Upload your documents again below."}
+        </Banner>
       )}
       {!ver.profile_completed && status !== "Verified" && (
         <Banner>Complete your profile before submitting documents. <Link href="/provider/profile/edit" className="font-semibold underline">Complete your profile</Link></Banner>
       )}
 
       {ver.documents.length > 0 && !ver.can_submit && (
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-          <h2 className="mb-2 text-base font-bold text-[#0F172A]">Submitted documents</h2>
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-bold text-[#0F172A]">Submitted documents</h2>
+            <p className="text-xs text-[#64748B]">Only you and ServiQ administrators can open these files.</p>
+          </div>
+          {docError && <p role="alert" className="mb-4 rounded-lg border border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">{docError}</p>}
           <ul className="divide-y divide-[#E2E8F0] text-sm">
             {ver.documents.map((d) => (
-              <li key={d.id} className="flex justify-between py-2">
-                <span>{d.label}</span>
-                <span className="text-[#64748B]">{new Date(d.uploaded_at).toLocaleDateString()}</span>
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="font-medium text-[#0F172A]">{d.label}</span>
+                <div className="flex items-center gap-4">
+                  <span className="text-[#64748B]">{new Date(d.uploaded_at).toLocaleDateString()}</span>
+                  <button type="button" onClick={() => viewDoc(d.id)} disabled={openingId === d.id}
+                    className="rounded-md border border-[#F97316] bg-white px-3 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#FFF7ED] disabled:opacity-60">
+                    {openingId === d.id ? "Opening..." : "View"}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

@@ -37,6 +37,27 @@ async function request(path, options = {}) {
   return json.data;
 }
 
+// Documents are private and need the Authorization header, so fetch as a blob and open it in a new tab.
+async function openPrivateFile(path) {
+  const win = window.open("", "_blank");
+  try {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new ApiError(json.message || "Could not open the document.", res.status, json.code);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    if (win) win.location.href = url;
+    else window.open(url, "_blank");
+  } catch (err) {
+    if (win) win.close();
+    throw err;
+  }
+}
+
 export const providerService = {
   // ---- provider: profile ----
   getMyProfile: () => request("/providers/me"),
@@ -46,8 +67,8 @@ export const providerService = {
     form.append("photo", file);
     return request("/providers/me/photo", { method: "POST", body: form });
   },
-  // TODO: point this at Dev4's categories endpoint. Returns [] if it is not available yet.
-    // Active service categories (read-only endpoint in the provider module)
+
+  // Active service categories (read-only endpoint in the provider module)
   getServiceCategories: async () => {
     try {
       const list = await request("/providers/categories");
@@ -56,9 +77,12 @@ export const providerService = {
       return []; // the form then shows "Service categories are not available yet."
     }
   },
+
   // ---- provider: verification ----
   getMyVerification: () => request("/providers/me/verification"),
   submitVerification: (formData) => request("/providers/me/verification", { method: "POST", body: formData }),
+  // Provider opens their OWN verification document
+  openMyDocument: (docId) => openPrivateFile(`/providers/me/verification/documents/${docId}`),
 
   // ---- admin ----
   listProviders: (params = {}) => {
@@ -69,25 +93,6 @@ export const providerService = {
   getProviderDetail: (id) => request(`/admin/providers/${id}`),
   reviewVerification: (id, body) => request(`/admin/providers/${id}/verification`, { method: "PATCH", body: JSON.stringify(body) }),
   changeProviderStatus: (id, body) => request(`/admin/providers/${id}/status`, { method: "PATCH", body: JSON.stringify(body) }),
-
-  // Documents are private and need the Authorization header, so fetch as a blob and open it.
-  openDocument: async (providerId, docId) => {
-    const win = window.open("", "_blank");
-    try {
-      const token = getToken();
-      const res = await fetch(`${API_BASE}/admin/providers/${providerId}/documents/${docId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new ApiError(json.message || "Could not open the document.", res.status, json.code);
-      }
-      const url = URL.createObjectURL(await res.blob());
-      if (win) win.location.href = url;
-      else window.open(url, "_blank");
-    } catch (err) {
-      if (win) win.close();
-      throw err;
-    }
-  }
+  // Admin opens any provider's document
+  openDocument: (providerId, docId) => openPrivateFile(`/admin/providers/${providerId}/documents/${docId}`)
 };
