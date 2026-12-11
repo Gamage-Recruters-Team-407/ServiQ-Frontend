@@ -107,6 +107,7 @@ const PORTAL_SIDEBAR_DATA = {
       { href: "/provider/services", label: "My Services", icon: Wrench },
       { href: "/provider/schedule", label: "My Schedule", icon: Clock },
       { href: "/provider/bookings", label: "Bookings", icon: CalendarCheck },
+      { href: "/provider/progress", label: "Service Progress", icon: Clock },
       { href: "/provider/messages", label: "Messages", icon: MessageSquare },
       { href: "/provider/earnings", label: "Earnings", icon: TrendingUp },
       { href: "/provider/payouts", label: "Payouts", icon: Wallet },
@@ -140,7 +141,7 @@ export default function Sidebar({ variant = "admin" }) {
 
   const config = PORTAL_SIDEBAR_DATA[variant] || PORTAL_SIDEBAR_DATA.admin;
 
-  const checkActive = (href) => pathname === href;
+  const checkActive = (href) => pathname === href || pathname.startsWith(`${href}/`);
 
   const sidebarBody = (
     <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between min-h-screen">
