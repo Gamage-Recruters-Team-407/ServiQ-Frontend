@@ -48,6 +48,7 @@ function AdminUsersContent() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") === "providers" ? "providers" : "customers";
   const openVerificationQueue = searchParams.get("view") === "verification";
+  const verificationProviderId = openVerificationQueue ? searchParams.get("providerId") : null;
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -295,8 +296,9 @@ function AdminUsersContent() {
 
       {activeTab === "providers" ? (
         <ManageProvidersSection
-          key={openVerificationQueue ? "verification" : "all"}
+          key={openVerificationQueue ? `verification-${verificationProviderId || "queue"}` : "all"}
           openVerificationQueue={openVerificationQueue}
+          initialVerificationProviderId={verificationProviderId}
           onToast={(msg) => {
             setToast(msg);
             setTimeout(() => setToast(""), 3500);
