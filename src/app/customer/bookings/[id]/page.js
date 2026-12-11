@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { bookingService } from "@/services/bookingService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import ReasonModal from "@/components/booking/ReasonModal";
+import ModuleLinkButton from "@/components/booking/ModuleLinkButton";
+import { BOOKING_LINKS } from "@/components/booking/bookingLinks";
 import StateMessage from "@/components/booking/StateMessage";
 import {
   formatDateTime,
@@ -227,6 +229,13 @@ export default function CustomerBookingDetailsPage() {
   );
   const reasonText = booking.cancellation_reason || booking.rejection_reason;
   const reasonTitle = booking.cancellation_reason ? "Cancellation reason" : "Rejection reason";
+  // Links to other modules (Pay now: Dev10, Message provider: Dev9)
+  const statusKey = String(booking.booking_status || "").toUpperCase();
+  const showPayNow = ["REQUESTED", "ACCEPTED"].includes(statusKey);
+  const payHref = statusKey === "ACCEPTED" && BOOKING_LINKS.payment ? BOOKING_LINKS.payment(id) : null;
+  const payHint = statusKey === "REQUESTED" ? "Available after the provider accepts" : "Payment is coming soon";
+  const showChat = !["CANCELLED", "REJECTED"].includes(statusKey);
+  const chatHref = BOOKING_LINKS.customerChat ? BOOKING_LINKS.customerChat(id) : null;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -397,6 +406,19 @@ export default function CustomerBookingDetailsPage() {
               <p className="text-sm text-[#64748B]">No actions are available for this booking right now.</p>
             )}
           </Card>
+
+          {(showPayNow || showChat) && (
+            <Card title="Payment and messages">
+              <div className="flex flex-col gap-2">
+                {showPayNow && (
+                  <ModuleLinkButton href={payHref} label="Pay now" disabledHint={payHint} primary />
+                )}
+                {showChat && (
+                  <ModuleLinkButton href={chatHref} label="Message provider" disabledHint="Messaging is coming soon" />
+                )}
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
 

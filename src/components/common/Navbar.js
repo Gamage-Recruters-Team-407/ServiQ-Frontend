@@ -34,11 +34,13 @@ export default function Navbar({ variant = "admin" }) {
         section: "Administration",
         sectionHref: "/admin/analytics",
         page:
-          segments[1] === "analytics" || segments[1] === "dashboard"
-            ? "Admin Dashboard"
-            : segments[1]
-              ? formatWord(segments[1])
-              : "Admin Dashboard",
+          segments[1] === "analytics"
+            ? "Analytics & Reports"
+            : segments[1] === "dashboard"
+              ? "Admin Dashboard"
+              : segments[1]
+                ? formatWord(segments[1])
+                : "Admin Dashboard",
         initials: "AD",
       };
     }

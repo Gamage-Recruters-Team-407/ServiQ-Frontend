@@ -1,8 +1,7 @@
-export default function CompareProvidersPage() {
-  return (
-    <div className="container">
-      <h1>Provider Comparison</h1>
-      <p>Provider comparison tool placeholder (SRS §11)</p>
-    </div>
-  );
+import { redirect } from "next/navigation";
+import { COMPARE_PATH, parseIdList, withIds } from "@/components/compare/compareUtils";
+
+export default async function LegacyComparePage({ searchParams }) {
+  const { ids } = await searchParams;
+  redirect(withIds(COMPARE_PATH, parseIdList(ids)));
 }

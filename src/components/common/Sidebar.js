@@ -22,6 +22,7 @@ import {
   Star,
   UserCheck,
   User,
+  GitCompareArrows,
   Menu,
   X,
 } from "lucide-react";
@@ -41,7 +42,7 @@ const PORTAL_SIDEBAR_DATA = {
       },
       {
         href: "/admin/analytics",
-        label: "Analytics Dashboard",
+        label: "Analytics & Reports",
         icon: TrendingUp,
       },
       {
@@ -104,7 +105,7 @@ const PORTAL_SIDEBAR_DATA = {
     links: [
       { href: "/provider/dashboard", label: "Dashboard", icon: LayoutGrid },
       { href: "/provider/services", label: "My Services", icon: Wrench },
-      { href: "/provider/availability", label: "Availability", icon: Clock },
+      { href: "/provider/schedule", label: "My Schedule", icon: Clock },
       { href: "/provider/bookings", label: "Bookings", icon: CalendarCheck },
       { href: "/provider/progress", label: "Service Progress", icon: Clock },
       { href: "/provider/messages", label: "Messages", icon: MessageSquare },
@@ -122,6 +123,8 @@ const PORTAL_SIDEBAR_DATA = {
     footerLabel: "Customer Workspace",
     links: [
       { href: "/customer/dashboard", label: "Dashboard", icon: LayoutGrid },
+      { href: "/customer/providerlist", label: "Find Providers", icon: User },
+      { href: "/customer/compare", label: "Compare Providers", icon: GitCompareArrows },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
       { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },
@@ -234,7 +237,7 @@ export default function Sidebar({ variant = "admin" }) {
         </button>
       </div>
 
-      <div className="hidden lg:block shrink-0">{sidebarBody}</div>
+      <div className="hidden lg:flex shrink-0">{sidebarBody}</div>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">

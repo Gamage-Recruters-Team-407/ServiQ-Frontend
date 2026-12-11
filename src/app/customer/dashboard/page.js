@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CustomerIcon from "@/components/customer/CustomerIcon";
+import AIRecommendedProviders from "@/components/ai/AIRecommendedProviders";
 
 const stats = [
   { label: "Total bookings", value: "12", note: "+2 this month", icon: "calendar", tone: "orange" },
@@ -179,6 +180,8 @@ export default function CustomerDashboardPage() {
           View Transaction History <CustomerIcon name="arrow" size={16} />
         </Link>
       </section>
+
+      <AIRecommendedProviders />
     </div>
   );
 }

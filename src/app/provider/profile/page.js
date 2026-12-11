@@ -96,6 +96,7 @@ export default function ProviderProfilePage() {
           {isBusiness && <Row label="Business name" value={p.business_name} />}
           {isBusiness && <Row label="Registration number" value={p.registration_number} />}
           <Row label="Experience" value={`${p.years_of_experience} ${p.years_of_experience === 1 ? "year" : "years"}`} />
+                    <Row label="Service categories" value={(p.service_categories || []).map((c) => c.name).join(", ")} />
           <Row label="Service area" value={[p.area, p.district, p.city].filter(Boolean).join(", ")} />
           <Row label="About" value={p.bio} />
         </dl>
