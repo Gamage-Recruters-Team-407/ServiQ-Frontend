@@ -24,7 +24,7 @@ const HISTORY_STATUSES = ["COMPLETED", "CANCELLED", "REJECTED"];
 // Booking fields the real API returns (backend whitelist)
 const BOOKING_FIELDS = [
   "id", "_id", "booking_reference", "booking_status", "customer_id", "provider_id", "service_id",
-  "service_location", "service_requirements", "total_amount", "currency", "requested_at",
+  "service_location", "service_requirements", "total_amount", "currency", "requested_at", "updated_at",
   "rejection_reason", "cancellation_reason", "schedule", "service", "provider", "customer",
 ];
 
@@ -81,6 +81,7 @@ function makeBooking(n, status, startInHours, extra = {}) {
     total_amount: 2500 + n * 750,
     currency: "LKR",
     requested_at: requestedAt,
+    updated_at: requestedAt,
     rejection_reason: null,
     cancellation_reason: null,
     schedule: { start: hoursFromNow(startInHours), end: hoursFromNow(startInHours + 2) },
@@ -158,6 +159,7 @@ function present(booking, role, withHistory) {
   });
   result.allowed_actions = actionsFor(booking, role);
   result.can_modify = role === "customer" && ["REQUESTED", "ACCEPTED"].includes(booking.booking_status);
+  if (!result.updated_at) result.updated_at = booking.requested_at; // older saved mock data
   if (withHistory) result.status_history = booking.status_history;
   return result;
 }
@@ -195,8 +197,10 @@ function find(id) {
 
 function changeStatus(booking, status, role, reason = null) {
   const from = booking.booking_status;
+  const now = new Date().toISOString();
   booking.booking_status = status;
-  booking.status_history.push(historyItem(from, status, role, reason, new Date().toISOString()));
+  booking.updated_at = now;
+  booking.status_history.push(historyItem(from, status, role, reason, now));
   save();
 }
 
@@ -247,6 +251,7 @@ export const bookingMock = {
       service_location: { notes: "", ...service_location },
       service_requirements,
       requested_at: now,
+      updated_at: now,
       schedule: { start: start.toISOString(), end: end.toISOString() },
       status_history: [historyItem(null, "REQUESTED", "customer", null, now)],
     });
@@ -277,6 +282,7 @@ export const bookingMock = {
     }
     if (changes.service_location) booking.service_location = { ...booking.service_location, ...changes.service_location };
     if (changes.service_requirements !== undefined) booking.service_requirements = changes.service_requirements;
+    booking.updated_at = new Date().toISOString();
     save();
     return { success: true, data: present(booking, "customer", true) };
   },
