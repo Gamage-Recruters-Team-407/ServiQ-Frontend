@@ -22,6 +22,7 @@ import {
   Star,
   UserCheck,
   User,
+  GitCompareArrows,
   Menu,
   X,
 } from "lucide-react";
@@ -122,6 +123,7 @@ const PORTAL_SIDEBAR_DATA = {
     links: [
       { href: "/customer/dashboard", label: "Dashboard", icon: LayoutGrid },
       { href: "/customer/providerlist", label: "Find Providers", icon: User },
+      { href: "/customer/compare", label: "Compare Providers", icon: GitCompareArrows },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
       { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },
