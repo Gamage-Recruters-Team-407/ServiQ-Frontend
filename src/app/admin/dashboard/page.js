@@ -20,8 +20,10 @@ import StatCard from "@/components/admin/StatCard";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import { formatMoney, getCustomerLabel, getServiceLabel } from "@/components/booking/bookingHelpers";
 import { apiClient } from "@/services/api";
+import { providerService } from "@/services/providerService";
 
 const PERIOD_LABELS = { "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
+const VERIFICATION_QUEUE_URL = "/admin/users?tab=providers&view=verification";
 const EMPTY_DASHBOARD = {
   users: {},
   services: {},
@@ -83,6 +85,63 @@ function formatAuditTime(dateString) {
     hour: "2-digit",
     minute: "2-digit"
   });
+}
+
+function ProviderVerificationCard() {
+  const [providers, setProviders] = useState(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    providerService.listProviders({ verification: "Under Review", limit: 4 })
+      .then(({ items }) => { if (active) setProviders(items); })
+      .catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  return (
+    <section aria-labelledby="provider-verification-title" className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+      <div className="flex min-h-16 items-center justify-between gap-3 px-4 sm:px-6">
+        <h2 id="provider-verification-title" className="text-base font-semibold text-[#0F172A]">Pending provider verifications</h2>
+        <Link href={VERIFICATION_QUEUE_URL} className="shrink-0 rounded-lg bg-[#FFF7ED] px-3 py-2 text-xs font-semibold text-[#9A3412] hover:bg-[#FFEDD5]">
+          View queue
+        </Link>
+      </div>
+
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] px-4 py-4 text-sm sm:px-6">
+          <p role="alert" className="text-[#B91C1C]">Unable to load providers under review.</p>
+          <button type="button" className="font-semibold text-[#9A3412]" onClick={() => { setError(false); setAttempt((current) => current + 1); }}>Retry</button>
+        </div>
+      ) : !providers ? (
+        <p role="status" className="border-t border-[#E2E8F0] px-4 py-4 text-sm text-[#64748B] sm:px-6">Loading providers under review...</p>
+      ) : !providers.length ? (
+        <p className="border-t border-[#E2E8F0] px-4 py-4 text-sm text-[#64748B] sm:px-6">No providers are currently under review.</p>
+      ) : (
+        <ul className="divide-y divide-[#E2E8F0] border-t border-[#E2E8F0]">
+          {providers.map((provider) => {
+            const name = provider.name || "Unnamed provider";
+            const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+            const categories = provider.service_categories?.map((category) => category.name).filter(Boolean).join(", ");
+            const summary = [categories, provider.provider_type, provider.city].filter(Boolean).join(" · ");
+            return (
+              <li key={provider.id} className="flex min-h-16 items-center gap-3 px-4 py-3 sm:px-6">
+                <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-xs font-bold text-[#9A3412]">{initials}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-semibold text-[#0F172A]">{name}</p>
+                  {summary && <p className="break-words text-xs text-[#64748B]">{summary}</p>}
+                </div>
+                <Link href={`/admin/providers/${encodeURIComponent(provider.id)}`} aria-label={`Review ${name}'s verification`} className="shrink-0 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#FFF7ED]">
+                  Review
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export default function AdminDashboardPage() {
@@ -397,7 +456,7 @@ export default function AdminDashboardPage() {
             </Link>
 
             <Link
-              href="/admin/providers"
+              href={VERIFICATION_QUEUE_URL}
               className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FFF7ED] border border-[#FFEDD5] hover:border-[#FDBA74] transition-colors"
             >
               <span className="w-8 h-8 rounded-lg bg-white text-[#F97316] flex items-center justify-center shrink-0 border border-[#E2E8F0]">
@@ -446,32 +505,11 @@ export default function AdminDashboardPage() {
 
       {/* Bottom Row: Pending Provider Verifications & Recent Admin Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Pending provider verifications */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-[#0F172A]">
-              Pending provider verifications
-            </h2>
-            <Link
-              href="/admin/providers"
-              className="px-3 py-1 rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#EA580C] text-xs font-semibold transition-colors"
-            >
-              Review
-            </Link>
-          </div>
-
-          {!loading && !error && (
-            <p className="text-sm text-[#64748B] py-6 text-center">
-              {summary.actionRequired.pendingProviderVerifications > 0
-                ? `${formatMetric(summary.actionRequired.pendingProviderVerifications)} applications ready for document review.`
-                : "No applications are ready for document review."}
-            </p>
-          )}
-        </div>
+        <ProviderVerificationCard />
 
         {/* Recent admin activity */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+        <div className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-4 flex min-h-10 items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[#0F172A]">Recent admin activity</h2>
             <Link
               href="/admin/audit-logs"
@@ -489,7 +527,7 @@ export default function AdminDashboardPage() {
             </p>
           ) : (
             <div className="divide-y divide-[#E2E8F0]">
-              {summary.recentAuditLogs.map((log, idx) => (
+              {summary.recentAuditLogs.slice(0, 5).map((log, idx) => (
                 <div key={`${log.action}-${idx}`} className="py-3 flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-[#0F172A] truncate">{log.description || log.action}</p>

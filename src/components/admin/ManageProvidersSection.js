@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
 import ChangeStatusModal from "@/components/admin/ChangeStatusModal";
+import ProviderActivitySection from "@/components/admin/ProviderActivitySection";
 import { apiClient } from "@/services/api";
 import { providerService } from "@/services/providerService";
 import { formatProviderCode } from "@/utils/adminResourceCode";
@@ -110,7 +111,7 @@ async function loadProviderList(params, { categoryName, isQueue, isActive }) {
   };
 }
 
-export default function ManageProvidersSection({ onToast }) {
+export default function ManageProvidersSection({ onToast, openVerificationQueue = false }) {
   const [providerRecords, setProviderRecords] = useState([]);
   const [categories, setCategories] = useState([]);
   const [categoryError, setCategoryError] = useState("");
@@ -120,7 +121,7 @@ export default function ManageProvidersSection({ onToast }) {
   const [bookingCountsError, setBookingCountsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [subTab, setSubTab] = useState("All");
+  const [subTab, setSubTab] = useState(openVerificationQueue ? "Pending verification" : "All");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -994,6 +995,7 @@ export default function ManageProvidersSection({ onToast }) {
                   <p className="font-medium text-[#0F172A]">{viewingProvider.phone}</p>
                 </div>
               </div>
+              <ProviderActivitySection key={viewingProvider.id} providerId={viewingProvider.id} />
               <section className="space-y-2 border-t border-[#E2E8F0] pt-3">
                 <h3 className="font-semibold text-[#0F172A]">Verification documents</h3>
                 {viewingProvider.documentError ? (
