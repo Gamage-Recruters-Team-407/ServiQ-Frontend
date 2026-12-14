@@ -234,8 +234,10 @@ export default function CustomerBookingDetailsPage() {
   const showPayNow = ["REQUESTED", "ACCEPTED"].includes(statusKey);
   const payHref = statusKey === "ACCEPTED" && BOOKING_LINKS.payment ? BOOKING_LINKS.payment(id) : null;
   const payHint = statusKey === "REQUESTED" ? "Available after the provider accepts" : "Payment is coming soon";
-  const showChat = !["CANCELLED", "REJECTED"].includes(statusKey);
-  const chatHref = BOOKING_LINKS.customerChat ? BOOKING_LINKS.customerChat(id) : null;
+  const showChat = statusKey === "CONFIRMED";
+  const chatHref = BOOKING_LINKS.customerChat
+    ? BOOKING_LINKS.customerChat(id, getProviderLabel(booking))
+    : null;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -414,7 +416,12 @@ export default function CustomerBookingDetailsPage() {
                   <ModuleLinkButton href={payHref} label="Pay now" disabledHint={payHint} primary />
                 )}
                 {showChat && (
-                  <ModuleLinkButton href={chatHref} label="Message provider" disabledHint="Messaging is coming soon" />
+                  <ModuleLinkButton
+                    href={chatHref}
+                    label="Message to provider"
+                    disabledHint="Messaging is coming soon"
+                    primary
+                  />
                 )}
               </div>
             </Card>

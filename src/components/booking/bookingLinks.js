@@ -2,8 +2,14 @@
 // null = the other module is not ready yet, so the button is shown as disabled.
 // When the developer gives the URL, replace null with a function, for example:
 //   payment: (bookingId) => `/payments?booking_id=${encodeURIComponent(bookingId)}`,
+function chatHref(portal, bookingId, participantName) {
+  const params = new URLSearchParams({ bookingId: String(bookingId) });
+  if (participantName) params.set("participantName", participantName);
+  return `/${portal}/messages?${params.toString()}`;
+}
+
 export const BOOKING_LINKS = {
   payment: null, // Dev10 (Payments): "Pay now" on customer Booking Details
-  customerChat: null, // Dev9 (Messages): "Message provider" on customer Booking Details
-  providerChat: null, // Dev9 (Messages): "Message customer" on provider Booking Details
+  customerChat: (bookingId, providerName) => chatHref("customer", bookingId, providerName),
+  providerChat: (bookingId, customerName) => chatHref("provider", bookingId, customerName),
 };
