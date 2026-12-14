@@ -1,7 +1,19 @@
 "use client";
 
+/*
+ * Customer > Booking Details  (Dev7 - Booking Management)
+ * -------------------------------------------------------
+ * One booking of the logged-in customer.
+ * Left: reason box (if cancelled/rejected), summary, location (view or edit form), status history.
+ * Right: Actions (Modify / Reschedule / Cancel) + links to other modules
+ *        (Pay now -> Dev10 payment, Message to provider -> Dev9 chat).
+ * Buttons only show when the backend allows them (allowed_actions / can_modify).
+ * Data: bookingService.getBookingById / updateBooking / cancelBooking
+ */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { BadgeCheck, Briefcase, CalendarDays, ClipboardList, MapPin, StickyNote, Wallet } from "lucide-react";
 import { useParams } from "next/navigation";
 import { bookingService } from "@/services/bookingService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
@@ -22,7 +34,7 @@ import {
 } from "@/components/booking/bookingHelpers";
 
 const inputClass =
-  "mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-[#F8FAFC]";
+  "mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-[#F8FAFC]";
 
 function formFromBooking(booking) {
   const loc = booking?.service_location || {};
@@ -47,20 +59,29 @@ function historyReason(item) {
   return item?.reason || item?.note || "";
 }
 
+// White card with an orange bar before the title (same style as the list pages)
 function Card({ title, children }) {
   return (
-    <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-      <h2 className="text-base font-semibold text-[#0F172A]">{title}</h2>
+    <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+      <h2 className="border-l-2 border-[#F97316] pl-2 text-base font-semibold text-[#0F172A]">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
   );
 }
 
-function Detail({ label, children }) {
+// One label + value. "icon" is optional (a lucide-react icon shown in a small orange box)
+function Detail({ label, icon: Icon, children }) {
   return (
-    <div>
-      <dt className="text-sm text-[#64748B]">{label}</dt>
-      <dd className="mt-0.5 break-words font-medium text-[#0F172A]">{children}</dd>
+    <div className="flex items-start gap-3">
+      {Icon && (
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FFF7ED] text-[#EA580C]">
+          <Icon aria-hidden="true" className="h-4 w-4" />
+        </span>
+      )}
+      <div className="min-w-0">
+        <dt className="text-sm text-[#64748B]">{label}</dt>
+        <dd className="mt-0.5 break-words font-medium text-[#0F172A]">{children}</dd>
+      </div>
     </div>
   );
 }
@@ -195,7 +216,7 @@ export default function CustomerBookingDetailsPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4 pb-16">
         {backLink}
         <StateMessage type="loading" title="Loading booking..." />
       </div>
@@ -204,7 +225,7 @@ export default function CustomerBookingDetailsPage() {
 
   if (notFound) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4 pb-16">
         {backLink}
         <StateMessage
           type="empty"
@@ -217,7 +238,7 @@ export default function CustomerBookingDetailsPage() {
 
   if (error || !booking) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4 pb-16">
         {backLink}
         <StateMessage type="error" message={error || "This booking could not be found."} onRetry={() => loadBooking()} />
       </div>
@@ -240,16 +261,16 @@ export default function CustomerBookingDetailsPage() {
     : null;
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="pb-16">
       {backLink}
 
       {/* Header */}
       <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
             {booking.booking_reference || "No reference"}
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-[#0F172A] sm:text-3xl">{getServiceLabel(booking)}</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">{getServiceLabel(booking)}</h1>
           <p className="mt-1 text-sm text-[#64748B]">Requested on {formatDateTime(booking.requested_at)}</p>
         </div>
         <BookingStatusBadge status={booking.booking_status} />
@@ -265,7 +286,7 @@ export default function CustomerBookingDetailsPage() {
         {/* Left: details */}
         <div className="space-y-6 lg:col-span-2">
           {reasonText && (
-            <section className="rounded-2xl border border-[#DC2626]/30 bg-red-50 p-5">
+            <section className="rounded-2xl border border-[#DC2626]/30 bg-red-50 p-5 shadow-sm">
               <h2 className="text-sm font-semibold text-[#DC2626]">{reasonTitle}</h2>
               <p className="mt-1 text-sm text-[#0F172A]">{reasonText}</p>
             </section>
@@ -273,10 +294,10 @@ export default function CustomerBookingDetailsPage() {
 
           <Card title="Booking summary">
             <dl className="grid gap-4 sm:grid-cols-2">
-              <Detail label="Provider">{getProviderLabel(booking)}</Detail>
-              <Detail label="Amount">{formatMoney(booking.total_amount, booking.currency)}</Detail>
-              <Detail label="Schedule">{formatSchedule(booking.schedule)}</Detail>
-              <Detail label="Status">{formatStatus(booking.booking_status)}</Detail>
+              <Detail label="Provider" icon={Briefcase}>{getProviderLabel(booking)}</Detail>
+              <Detail label="Amount" icon={Wallet}>{formatMoney(booking.total_amount, booking.currency)}</Detail>
+              <Detail label="Schedule" icon={CalendarDays}>{formatSchedule(booking.schedule)}</Detail>
+              <Detail label="Status" icon={BadgeCheck}>{formatStatus(booking.booking_status)}</Detail>
             </dl>
           </Card>
 
@@ -316,7 +337,7 @@ export default function CustomerBookingDetailsPage() {
                 </label>
 
                 {formError && (
-                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-[#DC2626] sm:col-span-2">
+                  <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-[#DC2626] sm:col-span-2">
                     {formError}
                   </p>
                 )}
@@ -326,14 +347,14 @@ export default function CustomerBookingDetailsPage() {
                     type="button"
                     onClick={() => setEditing(false)}
                     disabled={saving}
-                    className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                    className="rounded-xl border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
                   >
                     Cancel editing
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
+                    className="rounded-xl bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
                   >
                     {saving ? "Saving..." : "Save changes"}
                   </button>
@@ -343,10 +364,10 @@ export default function CustomerBookingDetailsPage() {
           ) : (
             <Card title="Service location and requirements">
               <dl className="grid gap-4 sm:grid-cols-2">
-                <Detail label="Address">{formatLocation(booking.service_location)}</Detail>
-                <Detail label="Location notes">{booking.service_location?.notes || "-"}</Detail>
+                <Detail label="Address" icon={MapPin}>{formatLocation(booking.service_location)}</Detail>
+                <Detail label="Location notes" icon={StickyNote}>{booking.service_location?.notes || "-"}</Detail>
                 <div className="sm:col-span-2">
-                  <Detail label="Requirements">{booking.service_requirements || "-"}</Detail>
+                  <Detail label="Requirements" icon={ClipboardList}>{booking.service_requirements || "-"}</Detail>
                 </div>
               </dl>
             </Card>
@@ -379,7 +400,7 @@ export default function CustomerBookingDetailsPage() {
                   <button
                     type="button"
                     onClick={startEdit}
-                    className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
+                    className="rounded-xl bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
                   >
                     Modify details
                   </button>
@@ -389,7 +410,7 @@ export default function CustomerBookingDetailsPage() {
                     type="button"
                     disabled
                     title="Rescheduling is handled by the Scheduling module"
-                    className="cursor-not-allowed rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#64748B] opacity-70"
+                    className="cursor-not-allowed rounded-xl border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#64748B] opacity-70"
                   >
                     Reschedule (coming soon)
                   </button>
@@ -398,7 +419,7 @@ export default function CustomerBookingDetailsPage() {
                   <button
                     type="button"
                     onClick={openCancel}
-                    className="rounded-lg border border-[#DC2626]/40 px-4 py-2 text-sm font-semibold text-[#DC2626] hover:bg-red-50"
+                    className="rounded-xl border border-[#DC2626]/40 px-4 py-2 text-sm font-semibold text-[#DC2626] hover:bg-red-50"
                   >
                     Cancel booking
                   </button>
