@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { aiService } from "@/services/aiService";
 import { formatCurrency } from "@/utils/formatters";
-import AIRecommendationCard from "./AIRecommendationCard";
 
 const SAMPLE_PROMPTS = [
   "Urgent pipe leak plumber in Colombo under 5000 LKR",
@@ -13,7 +11,7 @@ const SAMPLE_PROMPTS = [
   "AC repair in Galle"
 ];
 
-export default function AISearchPanel() {
+export default function AISearchPanel({ onResultsChange, onQueryChange }) {
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -30,7 +28,9 @@ export default function AISearchPanel() {
     setIsLoading(true);
     try {
       const response = await aiService.search(trimmed, { maxResults: 6 });
-      setSearchResult(response?.data || null);
+      const result = response?.data || null;
+      setSearchResult(result);
+      onResultsChange?.(result?.results || []);
     } catch (err) {
       setError(err.message || "AI search is temporarily unavailable. Please try again.");
     } finally {
@@ -61,6 +61,7 @@ export default function AISearchPanel() {
         totalFound: recData.totalFound || 0,
         fallbackUsed: Boolean(recData.fallbackUsed)
       });
+      onResultsChange?.(recData.recommendations || []);
     } catch (err) {
       setError(err.message || "Unable to refine filters right now.");
     } finally {
@@ -82,13 +83,15 @@ export default function AISearchPanel() {
     setQuery("");
     setError("");
     setSearchResult(null);
+    onResultsChange?.(null);
+    onQueryChange?.("");
   }
 
   const intent = searchResult?.intent;
   const results = searchResult?.results || [];
 
   return (
-    <section className="mt-6 w-full">
+    <section id="ai-smart-search" className="mt-6 w-full scroll-mt-6">
       <div className="rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -100,7 +103,7 @@ export default function AISearchPanel() {
               Describe what you need in plain English
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Include your service, city, budget, or urgency and ServiQ will match verified providers.
+              Search for a provider, service, or city, or describe what you need in plain English.
             </p>
           </div>
           {searchResult && (
@@ -118,8 +121,12 @@ export default function AISearchPanel() {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. Urgent plumber in Colombo under 5000 LKR tomorrow"
+            onChange={(e) => {
+              const nextQuery = e.target.value;
+              setQuery(nextQuery);
+              onQueryChange?.(nextQuery);
+            }}
+            placeholder="Provider, service, or city — e.g. urgent plumber in Colombo under 5000 LKR"
             className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200"
           />
           <button
@@ -213,34 +220,21 @@ export default function AISearchPanel() {
                 >
                   {searchResult.fallbackUsed ? "Standard Match Fallback" : "Gemini AI Ranked"}
                 </span>
-                {results.length >= 2 && (
-                  <Link
-                    href="/services/compare"
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Compare Matches
-                  </Link>
-                )}
               </div>
             </div>
 
             {results.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
+              <div role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-center">
                 <p className="text-sm font-semibold text-slate-800">
                   No active provider listings matched those exact criteria yet.
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Click × on any filter chip above or browse all available categories below.
+                  Remove a filter chip or adjust your search to see more providers.
                 </p>
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {results.map((item) => (
-                  <AIRecommendationCard
-                    key={item.serviceId}
-                    item={item}
-                  />
-                ))}
+              <div role="status" className="rounded-xl border border-orange-200 bg-white px-4 py-3 text-sm text-slate-700">
+                AI matches are applied to the verified providers listed below.
               </div>
             )}
           </div>

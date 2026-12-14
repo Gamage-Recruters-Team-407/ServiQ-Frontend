@@ -18,12 +18,13 @@ export const adminService = {
       method: "PATCH",
       body: { verification_status, reason }
     }),
-  getCommissionRules: () => apiClient("/admin/commission-rules"),
+  getCommissionRules: () => apiClient("/commission-rules"),
   createCommissionRule: (ruleData) =>
-    apiClient("/admin/commission-rules", {
+    apiClient("/commission-rules", {
       method: "POST",
       body: ruleData
     }),
+
   getPayoutRequests: (status) =>
     apiClient(`/admin/payouts${status ? `?status=${status}` : ""}`),
   reviewPayout: (payoutId, action, reason) =>
@@ -82,3 +83,4 @@ export const adminService = {
     return response.text();
   }
 };
+
