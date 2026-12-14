@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -39,6 +40,50 @@ const FILTERS = [
   { value: "hidden", label: "Hidden" },
 ];
 
+const ACTIONS = {
+  approve: {
+    label: "Approve",
+    title: "Approve Review",
+    confirm: "Confirm Approval",
+    description:
+      "This review will be published and included in the provider's public rating.",
+    success: "Review approved successfully.",
+    Icon: CheckCircle2,
+    style:
+      "border-green-200 bg-green-50 text-green-700 hover:bg-green-100",
+    confirmStyle:
+      "bg-green-700 hover:bg-green-800",
+  },
+
+  reject: {
+    label: "Reject",
+    title: "Reject Review",
+    confirm: "Confirm Rejection",
+    description:
+      "This review will not be published. The customer will no longer be able to edit it.",
+    success: "Review rejected successfully.",
+    Icon: XCircle,
+    style:
+      "border-red-200 bg-red-50 text-red-700 hover:bg-red-100",
+    confirmStyle:
+      "bg-red-600 hover:bg-red-700",
+  },
+
+  hide: {
+    label: "Hide",
+    title: "Hide Review",
+    confirm: "Confirm Hide",
+    description:
+      "This review will be removed from public visibility and excluded from the provider's rating.",
+    success: "Review hidden successfully.",
+    Icon: EyeOff,
+    style:
+      "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100",
+    confirmStyle:
+      "bg-red-600 hover:bg-red-700",
+  },
+};
+
 // ========================================
 // HELPER FUNCTIONS
 // ========================================
@@ -64,7 +109,11 @@ function validName(value) {
   );
 }
 
-function getDisplayValue(record, keys, fallback = "") {
+function getDisplayValue(
+  record,
+  keys,
+  fallback = ""
+) {
   for (const key of keys) {
     const value = key
       .split(".")
@@ -86,80 +135,48 @@ function getFullName(record) {
     return "";
   }
 
-  const firstName =
-    record.firstName ?? record.first_name;
-
-  const lastName =
-    record.lastName ?? record.last_name;
-
-  return [firstName, lastName]
+  return [
+    record.firstName ?? record.first_name,
+    record.lastName ?? record.last_name,
+  ]
     .filter(validName)
     .map((name) => name.trim())
     .join(" ");
 }
 
 // ========================================
-// RESOLVE ACTUAL CUSTOMER NAME
+// CUSTOMER NAME
 // ========================================
 
 function resolveCustomerName(review) {
   const directName = getDisplayValue(review, [
     "customerName",
     "customer_name",
-
     "customer.fullName",
     "customer.full_name",
     "customer.name",
-    "customer.displayName",
-    "customer.display_name",
-
-    "customer.user.name",
-    "customer.user.fullName",
-    "customer.user.full_name",
-
-    "customer.userId.name",
-    "customer.userId.fullName",
-    "customer.userId.full_name",
-
-    "customer.user_id.name",
-    "customer.user_id.full_name",
-
     "customerId.name",
-    "customerId.fullName",
-    "customerId.full_name",
-    "customerId.userId.name",
-
     "customer_id.name",
-    "customer_id.fullName",
-    "customer_id.full_name",
-    "customer_id.userId.name",
-    "customer_id.user_id.name",
-
-    "customerUser.name",
-    "customerUser.fullName",
+    "customer.user.name",
+    "customer.user_id.name",
   ]);
 
   if (directName) return directName;
 
   const candidates = [
     review.customer,
-    review.customer?.user,
-    review.customer?.userId,
-    review.customer?.user_id,
-
     review.customerId,
-    review.customerId?.userId,
-    review.customerId?.user_id,
-
     review.customer_id,
-    review.customer_id?.userId,
-    review.customer_id?.user_id,
-
     review.customerUser,
   ];
 
-  for (const candidate of candidates) {
-    const name = getFullName(candidate);
+  for (const item of candidates) {
+    const name =
+      getFullName(item?.profile_details) ||
+      getFullName(item) ||
+      getFullName(item?.user) ||
+      getFullName(item?.userId) ||
+      getFullName(item?.user_id);
 
     if (name) return name;
   }
@@ -168,82 +185,45 @@ function resolveCustomerName(review) {
 }
 
 // ========================================
-// RESOLVE ACTUAL SERVICE PROVIDER NAME
+// PROVIDER NAME
 // ========================================
 
 function resolveProviderName(review) {
   const directName = getDisplayValue(review, [
     "providerName",
     "provider_name",
-
     "serviceProviderName",
     "service_provider_name",
-
     "provider.businessName",
     "provider.business_name",
-    "provider.companyName",
-    "provider.company_name",
-    "provider.displayName",
+    "provider.business_information.business_name",
     "provider.display_name",
-    "provider.fullName",
-    "provider.full_name",
     "provider.name",
-
-    "provider.user.name",
-    "provider.user.fullName",
-    "provider.user.full_name",
-
-    "provider.userId.name",
-    "provider.userId.fullName",
-    "provider.userId.full_name",
-
-    "provider.user_id.name",
-
+    "providerId.business_information.business_name",
+    "provider_id.business_information.business_name",
     "providerId.businessName",
-    "providerId.business_name",
-    "providerId.displayName",
-    "providerId.display_name",
-    "providerId.name",
-    "providerId.userId.name",
-
-    "provider_id.businessName",
     "provider_id.business_name",
-    "provider_id.displayName",
-    "provider_id.display_name",
+    "providerId.name",
     "provider_id.name",
-    "provider_id.userId.name",
-    "provider_id.user_id.name",
-
     "serviceProvider.name",
-    "serviceProvider.businessName",
-    "serviceProvider.business_name",
-
-    "providerUser.name",
-    "providerUser.fullName",
   ]);
 
   if (directName) return directName;
 
   const candidates = [
     review.provider,
-    review.provider?.user,
-    review.provider?.userId,
-    review.provider?.user_id,
-
     review.providerId,
-    review.providerId?.userId,
-    review.providerId?.user_id,
-
     review.provider_id,
-    review.provider_id?.userId,
-    review.provider_id?.user_id,
-
     review.serviceProvider,
     review.providerUser,
   ];
 
-  for (const candidate of candidates) {
-    const name = getFullName(candidate);
+  for (const item of candidates) {
+    const name =
+      getFullName(item) ||
+      getFullName(item?.user) ||
+      getFullName(item?.userId) ||
+      getFullName(item?.user_id);
 
     if (name) return name;
   }
@@ -267,11 +247,13 @@ function statusOf(review) {
   if (raw === "published") return "Published";
   if (raw === "hidden") return "Hidden";
   if (raw === "rejected") return "Rejected";
+  if (raw === "removed") return "Removed";
 
   if (
     raw === "submitted" ||
     raw === "pending" ||
-    raw === "pending approval"
+    raw === "pending approval" ||
+    raw === "pending moderation"
   ) {
     return "Pending";
   }
@@ -291,6 +273,10 @@ function badgeStyle(status) {
   );
 }
 
+// ========================================
+// DATE AND RATING HELPERS
+// ========================================
+
 function dateOf(value) {
   if (!value) return "—";
 
@@ -304,6 +290,7 @@ function dateOf(value) {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Colombo",
   });
 }
 
@@ -332,30 +319,28 @@ function getRating(value) {
 }
 
 // ========================================
-// NORMALIZE BACKEND REVIEW DATA
+// NORMALIZE API RESPONSE
 // ========================================
 
 function normalizeReview(review) {
   return {
-    id: getId(
-      review.id ?? review._id
-    ),
+    id: getId(review.id ?? review._id),
 
     customerId: getId(
       review.customerId ??
-      review.customer_id ??
-      review.customer
+        review.customer_id ??
+        review.customer
     ),
 
     providerId: getId(
       review.providerId ??
-      review.provider_id ??
-      review.provider
+        review.provider_id ??
+        review.provider
     ),
 
     bookingId: getId(
       review.bookingId ??
-      review.booking_id
+        review.booking_id
     ),
 
     customerName: resolveCustomerName(review),
@@ -376,11 +361,21 @@ function normalizeReview(review) {
     ),
 
     text:
-      typeof (review.text ?? review.review_text) === "string"
+      typeof (
+        review.text ?? review.review_text
+      ) === "string"
         ? review.text ?? review.review_text
         : "",
 
     status: statusOf(review),
+
+    moderationStatus: String(
+      review.moderationStatus ??
+        review.moderation_status ??
+        ""
+    )
+      .trim()
+      .toLowerCase(),
 
     submittedAt:
       review.submittedAt ??
@@ -414,14 +409,35 @@ function readTotal(response) {
   return total;
 }
 
-function allowedActions(status) {
-  if (status === "Pending") {
+// ========================================
+// ADMIN MODERATION PERMISSIONS
+// ========================================
+
+function allowedActions(review) {
+  if (!OBJECT_ID.test(review?.id ?? "")) {
+    return [];
+  }
+
+  // Pending reviews
+
+  if (
+    review.status === "Pending" &&
+    review.moderationStatus === "pending"
+  ) {
     return ["approve", "reject"];
   }
 
-  if (status === "Published") {
+  // Published reviews
+
+  if (
+    review.status === "Published" &&
+    review.moderationStatus === "approved"
+  ) {
     return ["hide"];
   }
+
+  // Hidden and rejected reviews
+  // are available for viewing only.
 
   return [];
 }
@@ -475,7 +491,7 @@ function Stars({ value }) {
 function StatusBadge({ status }) {
   return (
     <span
-      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${badgeStyle(status)}`}
+      className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${badgeStyle(status)}`}
     >
       {status}
     </span>
@@ -483,7 +499,7 @@ function StatusBadge({ status }) {
 }
 
 // ========================================
-// NAME DISPLAY
+// PERSON NAME
 // ========================================
 
 function PersonName({ name }) {
@@ -492,14 +508,14 @@ function PersonName({ name }) {
       {name}
     </span>
   ) : (
-    <span className="text-sm text-[#94A3B8]">
+    <span className="text-xs text-[#94A3B8]">
       Name unavailable
     </span>
   );
 }
 
 // ========================================
-// STAT CARD
+// STATISTICS CARD
 // ========================================
 
 function Stat({
@@ -537,7 +553,7 @@ function Stat({
 }
 
 // ========================================
-// ADMIN REVIEW MANAGEMENT PAGE
+// MAIN ADMIN REVIEWS PAGE
 // ========================================
 
 export default function AdminReviewManagementPage() {
@@ -574,6 +590,10 @@ export default function AdminReviewManagementPage() {
 
   const [notice, setNotice] = useState("");
 
+  // ========================================
+  // POPUP STATES
+  // ========================================
+
   const [selected, setSelected] =
     useState(null);
 
@@ -587,10 +607,64 @@ export default function AdminReviewManagementPage() {
   const [moderationError, setModerationError] =
     useState("");
 
+  const [staleReview, setStaleReview] =
+    useState(false);
+
   const moderationLock = useRef(false);
 
+  const dialogRef = useRef(null);
+
+  const contentRef = useRef(null);
+
   // ========================================
-  // FETCH REAL ADMIN REVIEWS
+  // OPEN AND CLOSE CENTERED POPUP
+  // ========================================
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+
+    if (!dialog) return;
+
+    if (selected && !dialog.open) {
+      dialog.showModal();
+    }
+
+    if (!selected && dialog.open) {
+      dialog.close();
+    }
+
+  }, [selected]);
+
+  // Prevent background scrolling
+  // while the popup is open.
+
+  useEffect(() => {
+    if (!selected) return;
+
+    const previousOverflow =
+      document.body.style.overflow;
+
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow =
+        previousOverflow;
+    };
+
+  }, [selected]);
+
+  // Show the relevant content whenever
+  // a moderation action is selected.
+
+  useEffect(() => {
+    if (!contentRef.current) return;
+
+    contentRef.current.scrollTop = 0;
+
+  }, [action, selected]);
+
+  // ========================================
+  // FETCH REVIEWS
   // ========================================
 
   useEffect(() => {
@@ -606,11 +680,8 @@ export default function AdminReviewManagementPage() {
 
       const requests = [
         query,
-
         "/reviews/admin?status=pending&page=1&limit=1",
-
         "/reviews/admin?status=published&page=1&limit=1",
-
         "/reviews/admin?status=all&page=1&limit=1",
       ];
 
@@ -632,13 +703,16 @@ export default function AdminReviewManagementPage() {
       ] = results;
 
       try {
-        if (listResult.status !== "fulfilled") {
+        if (
+          listResult.status !== "fulfilled"
+        ) {
           throw listResult.reason;
         }
 
         const response = listResult.value;
 
-        const records = response?.data?.reviews;
+        const records =
+          response?.data?.reviews;
 
         if (!Array.isArray(records)) {
           throw new Error(
@@ -686,7 +760,9 @@ export default function AdminReviewManagementPage() {
 
       function getSummary(result, setter) {
         try {
-          if (result.status !== "fulfilled") {
+          if (
+            result.status !== "fulfilled"
+          ) {
             throw result.reason;
           }
 
@@ -720,6 +796,7 @@ export default function AdminReviewManagementPage() {
     return () => {
       active = false;
     };
+
   }, [statusFilter, page, refreshKey]);
 
   // ========================================
@@ -763,18 +840,23 @@ export default function AdminReviewManagementPage() {
   );
 
   // ========================================
-  // REVIEW DETAILS
+  // OPEN REVIEW DETAILS
   // ========================================
 
-  function openReview(review, nextAction = "") {
-    if (saving) return;
+  function openReview(review) {
+    if (saving || loading) return;
 
     setSelected(review);
-    setAction(nextAction);
+    setAction("");
     setReason("");
     setModerationError("");
+    setStaleReview(false);
     setNotice("");
   }
+
+  // ========================================
+  // CLOSE REVIEW DETAILS
+  // ========================================
 
   function closeReview() {
     if (saving) return;
@@ -783,15 +865,31 @@ export default function AdminReviewManagementPage() {
     setAction("");
     setReason("");
     setModerationError("");
+    setStaleReview(false);
   }
 
+  // ========================================
+  // SELECT MODERATION ACTION
+  // ========================================
+
   function selectAction(nextAction) {
-    if (saving) return;
+    if (saving || staleReview) return;
+
+    if (
+      nextAction !== "" &&
+      !allowedActions(selected).includes(nextAction)
+    ) {
+      return;
+    }
 
     setAction(nextAction);
     setReason("");
     setModerationError("");
   }
+
+  // ========================================
+  // REFRESH REVIEWS
+  // ========================================
 
   function refreshReviews() {
     if (saving) return;
@@ -805,6 +903,10 @@ export default function AdminReviewManagementPage() {
     );
   }
 
+  // ========================================
+  // CHANGE PAGE
+  // ========================================
+
   function changePage(nextPage) {
     if (
       saving ||
@@ -816,11 +918,13 @@ export default function AdminReviewManagementPage() {
     }
 
     closeReview();
-
     setLoading(true);
-
     setPage(nextPage);
   }
+
+  // ========================================
+  // CLEAR FILTERS
+  // ========================================
 
   function clearFilters() {
     if (saving) return;
@@ -842,7 +946,7 @@ export default function AdminReviewManagementPage() {
   }
 
   // ========================================
-  // MODERATION VALIDATION
+  // VALIDATE MODERATION
   // ========================================
 
   const requiresReason =
@@ -850,9 +954,11 @@ export default function AdminReviewManagementPage() {
     action === "hide";
 
   const canModerate =
+    !staleReview &&
     Boolean(selected?.id) &&
-    allowedActions(selected?.status).includes(action) &&
-    (!requiresReason || Boolean(reason.trim())) &&
+    allowedActions(selected).includes(action) &&
+    (!requiresReason ||
+      Boolean(reason.trim())) &&
     reason.length <= MAX_REASON_LENGTH &&
     !saving &&
     !loading &&
@@ -860,6 +966,8 @@ export default function AdminReviewManagementPage() {
 
   // ========================================
   // SUBMIT MODERATION
+  //
+  // Existing backend API is unchanged.
   // ========================================
 
   async function submitModeration(event) {
@@ -888,23 +996,18 @@ export default function AdminReviewManagementPage() {
 
           body: {
             action,
-            reason: reason.trim() || undefined,
+            reason:
+              reason.trim() || undefined,
           },
         }
       );
-
-      const messages = {
-        approve: "Review approved successfully.",
-        reject: "Review rejected successfully.",
-        hide: "Review hidden successfully.",
-      };
 
       const synced =
         result?.ratingCacheSynced ??
         result?.data?.ratingCacheSynced;
 
       setNotice(
-        messages[action] +
+        ACTIONS[action].success +
           (
             synced === false
               ? " Provider ratings could not be refreshed."
@@ -912,12 +1015,16 @@ export default function AdminReviewManagementPage() {
           )
       );
 
+      // Close popup after success.
+
       setSelected(null);
       setAction("");
       setReason("");
 
+      // Refresh reviews without resetting
+      // the current pagination position.
+
       setLoading(true);
-      setPage(1);
 
       setRefreshKey(
         (value) => value + 1
@@ -948,12 +1055,16 @@ export default function AdminReviewManagementPage() {
         status === 404 ||
         status === 409
       ) {
+        setStaleReview(true);
+        setAction("");
+
         setModerationError(
-          "This review may have changed. Refresh and try again."
+          "This review has changed. Please refresh the reviews before trying again."
         );
 
       } else {
         setModerationError(
+          err?.message ||
           "Unable to complete this action. Please try again."
         );
       }
@@ -974,7 +1085,6 @@ export default function AdminReviewManagementPage() {
       {/* PAGE HEADER */}
 
       <header>
-
         <h1 className="text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-3xl">
           Review{" "}
 
@@ -987,31 +1097,38 @@ export default function AdminReviewManagementPage() {
           Monitor customer feedback and maintain
           service quality across the platform.
         </p>
-
       </header>
 
-      {/* SUMMARY CARDS */}
+      {/* ====================================
+          SUMMARY CARDS
+      ==================================== */}
 
       <section className="grid gap-4 md:grid-cols-3">
 
         <Stat
           label="Total Reviews"
           description="All customer reviews"
-          value={loading ? "—" : allTotal ?? "—"}
+          value={
+            loading ? "—" : allTotal ?? "—"
+          }
           Icon={TrendingUp}
         />
 
         <Stat
           label="Pending Reviews"
           description="Awaiting moderation"
-          value={loading ? "—" : pendingTotal ?? "—"}
+          value={
+            loading ? "—" : pendingTotal ?? "—"
+          }
           Icon={ClipboardList}
         />
 
         <Stat
           label="Published Reviews"
           description="Visible to customers"
-          value={loading ? "—" : publishedTotal ?? "—"}
+          value={
+            loading ? "—" : publishedTotal ?? "—"
+          }
           Icon={CheckCircle2}
         />
 
@@ -1043,7 +1160,7 @@ export default function AdminReviewManagementPage() {
         </div>
       )}
 
-      {/* LOADING ERROR */}
+      {/* ERROR MESSAGE */}
 
       {error && (
         <div
@@ -1063,584 +1180,549 @@ export default function AdminReviewManagementPage() {
             className="inline-flex items-center gap-2 font-semibold underline disabled:opacity-50"
           >
             <RefreshCw size={15} />
+
             Retry
           </button>
         </div>
       )}
 
-      {/* TABLE AND DETAILS */}
+      {/* ====================================
+          FULL WIDTH CUSTOMER REVIEWS TABLE
 
-      <div
-        className={`grid items-start gap-5 ${
-          selected
-            ? "2xl:grid-cols-[minmax(0,1fr)_380px]"
-            : ""
-        }`}
-      >
+          No side panel.
+          No conditional grid columns.
+      ==================================== */}
 
-        {/* CUSTOMER REVIEWS TABLE */}
+      <section className="w-full min-w-0 space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5">
 
-        <section className="min-w-0 space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5">
+        {/* TABLE HEADER */}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
 
-            <div>
-              <h2 className="text-lg font-extrabold text-[#0F172A]">
-                Customer Reviews
-              </h2>
+          <div>
+            <h2 className="text-lg font-extrabold text-[#0F172A]">
+              Customer Reviews
+            </h2>
 
-              <p className="mt-1 text-xs text-[#64748B]">
-                View and manage customer feedback.
-              </p>
-            </div>
-
-            {!loading && !error && (
-              <span className="rounded-lg bg-[#FFF7ED] px-3 py-1.5 text-xs font-semibold text-[#C2410C]">
-                {total} matching reviews
-              </span>
-            )}
-
+            <p className="mt-1 text-xs text-[#64748B]">
+              Click any review row to view details
+              and moderate the review.
+            </p>
           </div>
 
-          {/* FILTER BAR */}
+          {!loading && !error && (
+            <span className="rounded-lg bg-[#FFF7ED] px-3 py-1.5 text-xs font-semibold text-[#C2410C]">
+              {total} matching reviews
+            </span>
+          )}
 
-          <div className="flex flex-col gap-3 lg:flex-row">
+        </div>
 
-            {/* SEARCH */}
+        {/* ====================================
+            FILTER BAR
+        ==================================== */}
 
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-[#F8FAFC] px-3 ring-1 ring-[#E2E8F0] focus-within:ring-[#F97316]">
+        <div className="flex flex-col gap-3 lg:flex-row">
 
-              <Search
-                size={18}
-                className="shrink-0 text-[#64748B]"
-              />
+          {/* SEARCH */}
 
-              <input
-                value={search}
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-[#F8FAFC] px-3 ring-1 ring-[#E2E8F0] focus-within:ring-[#F97316]">
 
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
+            <Search
+              size={18}
+              className="shrink-0 text-[#64748B]"
+            />
 
-                aria-label="Search reviews on this page"
+            <input
+              value={search}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
+              aria-label="Search reviews on current page"
+              placeholder="Search customer, provider or review..."
+              className="w-full bg-transparent py-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8]"
+            />
 
-                placeholder="Search customer, provider or review..."
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="text-[#64748B]"
+              >
+                <X size={16} />
+              </button>
+            )}
 
-                className="w-full bg-transparent py-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8]"
-              />
+          </label>
 
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                  className="text-[#64748B]"
-                >
-                  <X size={16} />
-                </button>
+          {/* STATUS FILTER */}
+
+          <select
+            value={statusFilter}
+            disabled={saving}
+            onChange={(event) => {
+              closeReview();
+              setLoading(true);
+              setStatusFilter(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by status"
+            className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-3 text-sm font-semibold text-[#0F172A] outline-none focus:border-[#F97316] disabled:opacity-50"
+          >
+            {FILTERS.map((filter) => (
+              <option
+                key={filter.value}
+                value={filter.value}
+              >
+                {filter.label}
+              </option>
+            ))}
+          </select>
+
+          {/* RATING FILTER */}
+
+          <select
+            value={ratingFilter}
+            onChange={(event) =>
+              setRatingFilter(event.target.value)
+            }
+            aria-label="Filter by rating"
+            className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-3 text-sm font-semibold text-[#0F172A] outline-none focus:border-[#F97316]"
+          >
+            <option value="all">
+              All Ratings
+            </option>
+
+            {[5, 4, 3, 2, 1].map((rating) => (
+              <option key={rating} value={rating}>
+                {rating}{" "}
+                {rating === 1 ? "Star" : "Stars"}
+              </option>
+            ))}
+
+          </select>
+
+          {/* REFRESH BUTTON */}
+
+          <button
+            type="button"
+            onClick={refreshReviews}
+            disabled={loading || saving}
+            title="Refresh reviews"
+            aria-label="Refresh reviews"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] p-3 text-sm font-semibold text-[#F97316] transition hover:bg-[#FFF7ED] disabled:opacity-40"
+          >
+            <RefreshCw
+              size={18}
+              className={
+                loading ? "animate-spin" : ""
+              }
+            />
+
+            Refresh
+          </button>
+
+        </div>
+
+        {(search.trim() ||
+          ratingFilter !== "all") && (
+          <p className="text-xs text-[#64748B]">
+            Search and rating filters apply to
+            the current page.
+          </p>
+        )}
+
+        {/* ====================================
+            REVIEW TABLE
+        ==================================== */}
+
+        <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+
+          <table className="w-full min-w-[740px] text-left">
+
+            <thead className="bg-[#FFF7ED] text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
+
+              <tr>
+                {[
+                  "Review ID",
+                  "Customer",
+                  "Service Provider",
+                  "Rating",
+                  "Date",
+                  "Status",
+                  "Details",
+                ].map((heading) => (
+                  <th
+                    key={heading}
+                    scope="col"
+                    className={`whitespace-nowrap px-4 py-4 ${
+                      heading === "Details"
+                        ? "text-right"
+                        : ""
+                    }`}
+                  >
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+
+            </thead>
+
+            <tbody className="divide-y divide-[#E2E8F0] text-sm">
+
+              {loading ? (
+
+                /* LOADING STATE */
+
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-12 text-center"
+                  >
+                    <div
+                      role="status"
+                      className="flex items-center justify-center gap-3 text-[#64748B]"
+                    >
+                      <Loader2
+                        size={20}
+                        className="animate-spin text-[#F97316]"
+                      />
+
+                      Loading reviews...
+                    </div>
+                  </td>
+                </tr>
+
+              ) : error ? (
+
+                /* ERROR STATE */
+
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-10 text-center text-[#64748B]"
+                  >
+                    Reviews are currently unavailable.
+                  </td>
+                </tr>
+
+              ) : filtered.length === 0 ? (
+
+                /* EMPTY STATE */
+
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-12 text-center"
+                  >
+
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FFF7ED] text-[#F97316]">
+                      <ClipboardList size={23} />
+                    </div>
+
+                    <p className="mt-3 font-semibold text-[#0F172A]">
+                      No reviews found
+                    </p>
+
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Try changing your search or filters.
+                    </p>
+
+                    {(search ||
+                      ratingFilter !== "all" ||
+                      statusFilter !== "all") && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="mt-4 text-sm font-semibold text-[#C2410C] hover:underline"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+
+                  </td>
+                </tr>
+
+              ) : (
+
+                /* ====================================
+                   CLICKABLE REVIEW ROWS
+                ==================================== */
+
+                filtered.map((review, index) => (
+                  <tr
+                    key={
+                      review.id ||
+                      `${review.bookingId}-${index}`
+                    }
+
+                    onClick={() =>
+                      openReview(review)
+                    }
+
+                    className="cursor-pointer transition-colors hover:bg-[#FFF7ED] focus-within:bg-[#FFF7ED]"
+                  >
+
+                    {/* REVIEW ID */}
+
+                    <td
+                      title={review.id}
+                      className="whitespace-nowrap px-4 py-4 text-xs font-semibold text-[#0F172A]"
+                    >
+                      {review.id
+                        ? `#${shortId(review.id)}`
+                        : "—"}
+                    </td>
+
+                    {/* CUSTOMER NAME */}
+
+                    <td className="px-4 py-4">
+                      <PersonName
+                        name={review.customerName}
+                      />
+                    </td>
+
+                    {/* PROVIDER NAME */}
+
+                    <td className="px-4 py-4">
+                      <PersonName
+                        name={review.providerName}
+                      />
+                    </td>
+
+                    {/* RATING */}
+
+                    <td className="whitespace-nowrap px-4 py-4">
+                      <Stars value={review.rating} />
+                    </td>
+
+                    {/* DATE */}
+
+                    <td className="whitespace-nowrap px-4 py-4 text-xs text-[#64748B]">
+                      {dateOf(review.submittedAt)}
+                    </td>
+
+                    {/* STATUS */}
+
+                    <td className="px-4 py-4">
+                      <StatusBadge
+                        status={review.status}
+                      />
+                    </td>
+
+                    {/* VIEW DETAILS */}
+
+                    <td className="px-4 py-4">
+
+                      <div className="flex justify-end">
+
+                        <button
+                          type="button"
+                          disabled={saving}
+                          aria-label={`View review ${review.id}`}
+
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openReview(review);
+                          }}
+
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 focus-visible:outline-2 focus-visible:outline-orange-600 disabled:opacity-50"
+                        >
+                          <Eye size={15} />
+
+                          View
+                        </button>
+
+                      </div>
+
+                    </td>
+
+                  </tr>
+                ))
+
               )}
 
-            </label>
+            </tbody>
 
-            {/* STATUS FILTER */}
+          </table>
 
-            <select
-              value={statusFilter}
+        </div>
 
-              disabled={saving}
+        {/* ====================================
+            PAGINATION
+        ==================================== */}
 
-              onChange={(event) => {
-                closeReview();
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
 
-                setLoading(true);
+          <span>
+            {loading
+              ? "Loading reviews..."
+              : error
+                ? "Reviews unavailable"
+                : `${filtered.length} shown on page ${page} · ${total} matching status`}
+          </span>
 
-                setStatusFilter(event.target.value);
+          <div className="flex items-center gap-2">
 
-                setPage(1);
-              }}
-
-              aria-label="Filter by status"
-
-              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-3 text-sm font-semibold text-[#0F172A] outline-none focus:border-[#F97316] disabled:opacity-50"
-            >
-              {FILTERS.map((filter) => (
-                <option
-                  key={filter.value}
-                  value={filter.value}
-                >
-                  {filter.label}
-                </option>
-              ))}
-            </select>
-
-            {/* RATING FILTER */}
-
-            <select
-              value={ratingFilter}
-
-              onChange={(event) =>
-                setRatingFilter(event.target.value)
-              }
-
-              aria-label="Filter by rating"
-
-              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-3 text-sm font-semibold text-[#0F172A] outline-none focus:border-[#F97316]"
-            >
-              <option value="all">
-                All Ratings
-              </option>
-
-              {[5, 4, 3, 2, 1].map((rating) => (
-                <option
-                  key={rating}
-                  value={rating}
-                >
-                  {rating}{" "}
-                  {rating === 1 ? "Star" : "Stars"}
-                </option>
-              ))}
-            </select>
-
-            {/* REFRESH BUTTON */}
+            {/* PREVIOUS PAGE */}
 
             <button
               type="button"
-
-              onClick={refreshReviews}
-
-              disabled={loading || saving}
-
-              title="Refresh reviews"
-
-              aria-label="Refresh reviews"
-
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2E8F0] p-3 text-[#F97316] transition hover:bg-[#FFF7ED] disabled:opacity-40"
+              onClick={() =>
+                changePage(page - 1)
+              }
+              disabled={
+                page <= 1 ||
+                loading ||
+                saving ||
+                Boolean(error)
+              }
+              aria-label="Previous page"
+              className="rounded-lg border border-[#E2E8F0] p-2 hover:bg-[#FFF7ED] disabled:opacity-40"
             >
-              <RefreshCw
-                size={18}
-                className={
-                  loading ? "animate-spin" : ""
-                }
-              />
+              <ChevronLeft size={16} />
+            </button>
+
+            <span className="rounded-lg bg-[#FFF7ED] px-3 py-2 font-semibold text-[#C2410C]">
+              {page} / {pageCount}
+            </span>
+
+            {/* NEXT PAGE */}
+
+            <button
+              type="button"
+              onClick={() =>
+                changePage(page + 1)
+              }
+              disabled={
+                page >= pageCount ||
+                loading ||
+                saving ||
+                Boolean(error)
+              }
+              aria-label="Next page"
+              className="rounded-lg border border-[#E2E8F0] p-2 hover:bg-[#FFF7ED] disabled:opacity-40"
+            >
+              <ChevronRight size={16} />
             </button>
 
           </div>
 
-          {(search.trim() ||
-            ratingFilter !== "all") && (
-            <p className="text-xs text-[#64748B]">
-              Search and rating filters apply to the current page.
-            </p>
-          )}
+        </div>
 
-          {/* REVIEW TABLE */}
+      </section>
 
-          <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+      {/* ========================================
+          CENTERED REVIEW DETAILS POPUP
 
-            <table className="w-full min-w-[850px] text-left">
+          This dialog is outside the table.
+          It does not affect the page layout.
+          It opens above the entire dashboard.
+      ======================================== */}
 
-              <thead className="bg-[#FFF7ED] text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
+      <dialog
+        ref={dialogRef}
 
-                <tr>
-                  {[
-                    "Review ID",
-                    "Customer",
-                    "Service Provider",
-                    "Rating",
-                    "Date",
-                    "Status",
-                    "Actions",
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className={`whitespace-nowrap px-4 py-4 ${
-                        heading === "Actions"
-                          ? "text-right"
-                          : ""
-                      }`}
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
+        aria-labelledby="review-dialog-title"
 
-              </thead>
+        onCancel={(event) => {
+          event.preventDefault();
+          closeReview();
+        }}
 
-              <tbody className="divide-y divide-[#E2E8F0] text-sm">
+        onClick={(event) => {
+          if (
+            event.target === event.currentTarget
+          ) {
+            closeReview();
+          }
+        }}
 
-                {loading ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="p-12 text-center"
-                    >
-                      <div
-                        role="status"
-                        className="flex items-center justify-center gap-3 text-[#64748B]"
-                      >
-                        <Loader2
-                          size={20}
-                          className="animate-spin text-[#F97316]"
-                        />
-
-                        Loading reviews...
-                      </div>
-                    </td>
-                  </tr>
-
-                ) : error ? (
-
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="p-10 text-center text-[#64748B]"
-                    >
-                      Reviews are currently unavailable.
-                    </td>
-                  </tr>
-
-                ) : filtered.length === 0 ? (
-
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="p-12 text-center"
-                    >
-
-                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FFF7ED] text-[#F97316]">
-                        <ClipboardList size={23} />
-                      </div>
-
-                      <p className="mt-3 font-semibold text-[#0F172A]">
-                        No reviews found
-                      </p>
-
-                      <p className="mt-1 text-xs text-[#64748B]">
-                        Try changing your search or filters.
-                      </p>
-
-                      {(search ||
-                        ratingFilter !== "all" ||
-                        statusFilter !== "all") && (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={clearFilters}
-                          className="mt-4 text-sm font-semibold text-[#C2410C] hover:underline disabled:opacity-50"
-                        >
-                          Clear filters
-                        </button>
-                      )}
-
-                    </td>
-                  </tr>
-
-                ) : (
-
-                  filtered.map((review, index) => (
-                    <tr
-                      key={
-                        review.id ||
-                        `${review.bookingId}-${index}`
-                      }
-
-                      className={`transition-colors ${
-                        selected?.id &&
-                        selected.id === review.id
-                          ? "bg-[#FFF7ED]"
-                          : "hover:bg-[#FFFBF5]"
-                      }`}
-                    >
-
-                      {/* REVIEW ID */}
-
-                      <td
-                        title={review.id}
-                        className="whitespace-nowrap px-4 py-4 font-semibold text-[#0F172A]"
-                      >
-                        {review.id
-                          ? `#${shortId(review.id)}`
-                          : "—"}
-                      </td>
-
-                      {/* ACTUAL CUSTOMER NAME */}
-
-                      <td className="px-4 py-4">
-
-                        <PersonName
-                          name={review.customerName}
-                        />
-
-                      </td>
-
-                      {/* ACTUAL PROVIDER NAME */}
-
-                      <td className="px-4 py-4">
-
-                        <PersonName
-                          name={review.providerName}
-                        />
-
-                      </td>
-
-                      {/* RATING */}
-
-                      <td className="whitespace-nowrap px-4 py-4">
-                        <Stars
-                          value={review.rating}
-                        />
-                      </td>
-
-                      {/* DATE */}
-
-                      <td className="whitespace-nowrap px-4 py-4 text-[#64748B]">
-                        {dateOf(review.submittedAt)}
-                      </td>
-
-                      {/* STATUS */}
-
-                      <td className="px-4 py-4">
-                        <StatusBadge
-                          status={review.status}
-                        />
-                      </td>
-
-                      {/* ACTIONS */}
-
-                      <td className="px-4 py-4">
-
-                        <div className="flex justify-end gap-1.5">
-
-                          <button
-                            type="button"
-                            disabled={saving}
-                            title="View review"
-                            aria-label={`View review ${review.id}`}
-
-                            onClick={() =>
-                              openReview(review)
-                            }
-
-                            className="rounded-lg p-2 text-[#F97316] hover:bg-[#FFEDD5] disabled:opacity-50"
-                          >
-                            <Eye size={18} />
-                          </button>
-
-                          {review.status === "Pending" &&
-                            review.id && (
-                              <>
-
-                                <button
-                                  type="button"
-                                  disabled={saving}
-                                  title="Approve review"
-                                  aria-label={`Approve review ${review.id}`}
-
-                                  onClick={() =>
-                                    openReview(
-                                      review,
-                                      "approve"
-                                    )
-                                  }
-
-                                  className="rounded-lg p-2 text-[#15803D] hover:bg-[#DCFCE7] disabled:opacity-50"
-                                >
-                                  <CheckCircle2 size={18} />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  disabled={saving}
-                                  title="Reject review"
-                                  aria-label={`Reject review ${review.id}`}
-
-                                  onClick={() =>
-                                    openReview(
-                                      review,
-                                      "reject"
-                                    )
-                                  }
-
-                                  className="rounded-lg p-2 text-[#DC2626] hover:bg-[#FEE2E2] disabled:opacity-50"
-                                >
-                                  <XCircle size={18} />
-                                </button>
-
-                              </>
-                            )}
-
-                          {review.status === "Published" &&
-                            review.id && (
-                              <button
-                                type="button"
-                                disabled={saving}
-                                title="Hide review"
-                                aria-label={`Hide review ${review.id}`}
-
-                                onClick={() =>
-                                  openReview(
-                                    review,
-                                    "hide"
-                                  )
-                                }
-
-                                className="rounded-lg p-2 text-[#64748B] hover:bg-[#FEE2E2] hover:text-[#DC2626] disabled:opacity-50"
-                              >
-                                <EyeOff size={18} />
-                              </button>
-                            )}
-
-                        </div>
-                      </td>
-
-                    </tr>
-                  ))
-                )}
-
-              </tbody>
-            </table>
-
-          </div>
-
-          {/* PAGINATION */}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
-
-            <span>
-              {loading
-                ? "Loading reviews..."
-                : error
-                  ? "Reviews unavailable"
-                  : `${filtered.length} shown on page ${page} · ${total} matching status`}
-            </span>
-
-            <div className="flex items-center gap-2">
-
-              <button
-                type="button"
-
-                onClick={() =>
-                  changePage(page - 1)
-                }
-
-                disabled={
-                  page <= 1 ||
-                  loading ||
-                  saving ||
-                  Boolean(error)
-                }
-
-                aria-label="Previous page"
-
-                className="rounded-lg border border-[#E2E8F0] p-2 hover:bg-[#FFF7ED] disabled:opacity-40"
-              >
-                <ChevronLeft size={16} />
-              </button>
-
-              <span className="rounded-lg bg-[#FFF7ED] px-3 py-2 font-semibold text-[#C2410C]">
-                {page} / {pageCount}
-              </span>
-
-              <button
-                type="button"
-
-                onClick={() =>
-                  changePage(page + 1)
-                }
-
-                disabled={
-                  page >= pageCount ||
-                  loading ||
-                  saving ||
-                  Boolean(error)
-                }
-
-                aria-label="Next page"
-
-                className="rounded-lg border border-[#E2E8F0] p-2 hover:bg-[#FFF7ED] disabled:opacity-40"
-              >
-                <ChevronRight size={16} />
-              </button>
-
-            </div>
-          </div>
-
-        </section>
-
-        {/* ========================================
-            REVIEW DETAILS PANEL
-        ======================================== */}
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[540px] max-h-[90dvh] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-2xl backdrop:bg-black/50"
+      >
 
         {selected && (
-          <section
-            aria-label="Review details and moderation"
-            className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6"
+
+          <form
+            onSubmit={submitModeration}
+            className="flex max-h-[88dvh] flex-col"
           >
 
-            {/* PANEL HEADER */}
+            {/* ====================================
+                FIXED POPUP HEADER
+            ==================================== */}
 
-            <div className="flex items-start justify-between gap-3">
+            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E2E8F0] px-5 py-4 sm:px-6">
 
-              <div className="min-w-0">
+              <div>
 
-                <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#0F172A]">
-
+                <h2
+                  id="review-dialog-title"
+                  className="flex items-center gap-2 text-lg font-bold"
+                >
                   <ShieldCheck
                     size={21}
-                    className="shrink-0 text-[#F97316]"
+                    className="text-[#F97316]"
                   />
 
-                  Review Details
+                  {action
+                    ? ACTIONS[action].title
+                    : "Review Details"}
                 </h2>
 
-                <p className="mt-2 break-all text-xs text-[#64748B]">
-                  {selected.id
-                    ? `#${selected.id}`
-                    : "Review ID unavailable"}
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Review #{shortId(selected.id)}
                 </p>
 
               </div>
+
+              {/* CLOSE BUTTON */}
 
               <button
                 type="button"
                 onClick={closeReview}
                 disabled={saving}
-                aria-label="Close review details"
-                className="rounded-lg p-2 text-[#64748B] hover:bg-[#F8FAFC] disabled:opacity-50"
+                aria-label="Close review popup"
+                className="rounded-lg p-2 text-[#64748B] transition hover:bg-slate-100 disabled:opacity-50"
               >
                 <X size={20} />
               </button>
 
-            </div>
+            </header>
 
-            {/* STATUS AND DATE */}
+            {/* ====================================
+                SCROLLABLE POPUP CONTENT
+            ==================================== */}
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <div
+              ref={contentRef}
+              className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6"
+            >
 
-              <StatusBadge
-                status={selected.status}
-              />
+              {/* STATUS AND DATE */}
 
-              <span className="text-xs text-[#64748B]">
-                {dateOf(selected.submittedAt)}
-              </span>
+              <div className="flex items-center justify-between gap-2">
 
-            </div>
+                <StatusBadge
+                  status={selected.status}
+                />
 
-            {/* REVIEW INFORMATION */}
+                <span className="text-xs text-[#64748B]">
+                  {dateOf(selected.submittedAt)}
+                </span>
 
-            <div className="mt-5 grid gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-2">
+              </div>
 
-              {/* CUSTOMER NAME */}
+              {/* CUSTOMER AND PROVIDER INFORMATION */}
 
-              <div className="min-w-0">
+              <div className="grid grid-cols-2 gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm">
 
-                <p className="text-xs text-[#64748B]">
-                  Customer
-                </p>
+                <div className="min-w-0">
 
-                <div className="mt-1 text-sm">
+                  <p className="mb-1 text-xs text-[#64748B]">
+                    Customer
+                  </p>
 
                   <PersonName
                     name={selected.customerName}
@@ -1648,17 +1730,11 @@ export default function AdminReviewManagementPage() {
 
                 </div>
 
-              </div>
+                <div className="min-w-0">
 
-              {/* PROVIDER NAME */}
-
-              <div className="min-w-0">
-
-                <p className="text-xs text-[#64748B]">
-                  Service Provider
-                </p>
-
-                <div className="mt-1 text-sm">
+                  <p className="mb-1 text-xs text-[#64748B]">
+                    Service Provider
+                  </p>
 
                   <PersonName
                     name={selected.providerName}
@@ -1666,352 +1742,373 @@ export default function AdminReviewManagementPage() {
 
                 </div>
 
-              </div>
+                <div className="min-w-0">
 
-              {/* BOOKING ID */}
-
-              <div>
-
-                <p className="text-xs text-[#64748B]">
-                  Booking ID
-                </p>
-
-                <p
-                  title={selected.bookingId}
-                  className="mt-1 break-all text-sm font-semibold text-[#0F172A]"
-                >
-                  {shortId(selected.bookingId)}
-                </p>
-
-              </div>
-
-              {/* CUSTOMER RATING */}
-
-              <div>
-
-                <p className="text-xs text-[#64748B]">
-                  Customer Rating
-                </p>
-
-                <div className="mt-1">
-
-                  <Stars
-                    value={selected.rating}
-                  />
-
-                </div>
-
-              </div>
-
-              {/* SERVICE NAME */}
-
-              {selected.serviceName && (
-                <div className="sm:col-span-2">
-
-                  <p className="text-xs text-[#64748B]">
+                  <p className="mb-1 text-xs text-[#64748B]">
                     Service
                   </p>
 
-                  <p className="mt-1 break-words text-sm font-semibold text-[#0F172A]">
-                    {selected.serviceName}
+                  <p className="break-words font-semibold">
+                    {selected.serviceName ||
+                      "Service unavailable"}
                   </p>
 
                 </div>
+
+                <div>
+
+                  <p className="mb-1 text-xs text-[#64748B]">
+                    Rating
+                  </p>
+
+                  <Stars value={selected.rating} />
+
+                </div>
+
+              </div>
+
+              {/* REVIEW CONTENT */}
+
+              {!action && (
+                <>
+
+                  <div>
+
+                    <h3 className="mb-2 text-sm font-bold">
+                      Customer Feedback
+                    </h3>
+
+                    <p className="whitespace-pre-wrap break-words rounded-xl border border-[#E2E8F0] bg-white p-4 text-sm leading-6 text-[#334155]">
+                      {selected.text ||
+                        "No written feedback provided."}
+                    </p>
+
+                  </div>
+
+                  {/* BOOKING ID */}
+
+                  <div>
+
+                    <p className="text-xs text-[#64748B]">
+                      Booking ID
+                    </p>
+
+                    <p className="mt-1 break-all text-xs font-medium text-[#334155]">
+                      {selected.bookingId ||
+                        "Unavailable"}
+                    </p>
+
+                  </div>
+
+                  {/* PREVIOUS MODERATION REASON */}
+
+                  {selected.moderationReason && (
+                    <div className="rounded-xl bg-[#F8FAFC] p-3 text-sm">
+
+                      <p className="mb-1 text-xs font-semibold text-[#64748B]">
+                        Moderation Reason
+                      </p>
+
+                      <p className="whitespace-pre-wrap break-words">
+                        {selected.moderationReason}
+                      </p>
+
+                    </div>
+                  )}
+
+                </>
+              )}
+
+              {/* ====================================
+                  COMPACT CONFIRMATION SCREEN
+
+                  After selecting an action,
+                  show only the information needed
+                  to confirm that action.
+              ==================================== */}
+
+              {action && !staleReview && (
+
+                <div className="space-y-4">
+
+                  <div>
+
+                    <h3 className="mb-2 text-sm font-bold">
+                      Customer Feedback
+                    </h3>
+
+                    <p className="max-h-28 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] p-3 text-sm leading-6 text-[#334155]">
+                      {selected.text ||
+                        "No written feedback provided."}
+                    </p>
+
+                  </div>
+
+                  {/* ACTION DESCRIPTION */}
+
+                  <div
+                    className={`rounded-xl p-3 text-sm leading-6 ${
+                      action === "approve"
+                        ? "bg-green-50 text-green-700"
+                        : "bg-orange-50 text-orange-800"
+                    }`}
+                  >
+                    {ACTIONS[action].description}
+                  </div>
+
+                  {/* MODERATION REASON */}
+
+                  <div>
+
+                    <label
+                      htmlFor="moderation-reason"
+                      className="mb-2 block text-sm font-semibold"
+                    >
+                      Reason{" "}
+
+                      <span className="font-normal text-[#64748B]">
+                        ({requiresReason
+                          ? "required"
+                          : "optional"})
+                      </span>
+                    </label>
+
+                    <textarea
+                      id="moderation-reason"
+                      value={reason}
+
+                      onChange={(event) => {
+                        setReason(event.target.value);
+                        setModerationError("");
+                      }}
+
+                      required={requiresReason}
+                      disabled={saving}
+                      maxLength={MAX_REASON_LENGTH}
+                      rows={3}
+
+                      placeholder={
+                        requiresReason
+                          ? "Enter the reason for your decision..."
+                          : "Add an optional reason..."
+                      }
+
+                      className="w-full resize-none rounded-xl border border-[#E2E8F0] p-3 text-sm leading-6 outline-none focus:border-[#F97316] focus:ring-2 focus:ring-orange-100 disabled:opacity-50"
+                    />
+
+                    <p className="mt-1 text-right text-xs text-[#64748B]">
+                      {reason.length}/{MAX_REASON_LENGTH}
+                    </p>
+
+                  </div>
+
+                </div>
+
               )}
 
             </div>
 
-            {/* CUSTOMER FEEDBACK */}
+            {/* ====================================
+                FIXED ERROR MESSAGE
+            ==================================== */}
 
-            <div className="mt-6">
+            {moderationError && (
 
-              <h3 className="text-sm font-bold text-[#0F172A]">
-                Customer Feedback
-              </h3>
+              <div className="shrink-0 px-5 pb-3 sm:px-6">
 
-              <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] p-4 text-sm leading-7 text-[#334155]">
-                {selected.text ||
-                  "No written feedback provided."}
-              </p>
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-700"
+                >
+                  <AlertCircle
+                    size={17}
+                    className="shrink-0"
+                  />
 
-            </div>
-
-            {/* PREVIOUS MODERATION REASON */}
-
-            {selected.moderationReason && (
-              <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-
-                <p className="text-xs font-semibold text-[#64748B]">
-                  Moderation Reason
-                </p>
-
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#334155]">
-                  {selected.moderationReason}
-                </p>
+                  {moderationError}
+                </div>
 
               </div>
+
             )}
 
-            {/* MODERATION CONTROLS */}
+            {/* ====================================
+                FIXED POPUP FOOTER
 
-            {selected.id &&
-              allowedActions(selected.status).length > 0 && (
+                Buttons are always visible.
+                No page scrolling required.
+            ==================================== */}
 
-                <div className="mt-6 border-t border-[#E2E8F0] pt-5">
+            <footer className="shrink-0 space-y-3 border-t border-[#E2E8F0] bg-white px-5 py-4 sm:px-6">
 
-                  <h3 className="text-sm font-bold text-[#0F172A]">
-                    Moderation
-                  </h3>
+              {/* ====================================
+                  VIEW MODE
+              ==================================== */}
 
-                  <p className="mt-1 text-xs text-[#64748B]">
-                    Select an appropriate action for this review.
-                  </p>
+              {!action && !staleReview && (
 
-                  <div className="mt-4 flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
 
-                    {selected.status === "Pending" && (
-                      <>
+                  {/* CLOSE */}
 
-                        {/* APPROVE */}
+                  <button
+                    type="button"
+                    onClick={closeReview}
+                    disabled={saving}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Close
+                  </button>
 
+                  {/* AVAILABLE ADMIN ACTIONS */}
+
+                  {allowedActions(selected).map(
+                    (item) => {
+
+                      const config = ACTIONS[item];
+
+                      const Icon = config.Icon;
+
+                      return (
                         <button
+                          key={item}
                           type="button"
-
-                          disabled={saving}
-
-                          aria-pressed={action === "approve"}
-
-                          onClick={() =>
-                            selectAction("approve")
-                          }
-
-                          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold disabled:opacity-50 ${
-                            action === "approve"
-                              ? "border-[#15803D] bg-[#DCFCE7] text-[#15803D]"
-                              : "border-[#E2E8F0] text-[#334155]"
-                          }`}
-                        >
-                          <CheckCircle2 size={16} />
-
-                          Approve
-                        </button>
-
-                        {/* REJECT */}
-
-                        <button
-                          type="button"
-
-                          disabled={saving}
-
-                          aria-pressed={action === "reject"}
-
-                          onClick={() =>
-                            selectAction("reject")
-                          }
-
-                          className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold disabled:opacity-50 ${
-                            action === "reject"
-                              ? "border-[#DC2626] bg-[#FEE2E2] text-[#DC2626]"
-                              : "border-[#E2E8F0] text-[#334155]"
-                          }`}
-                        >
-                          <XCircle size={16} />
-
-                          Reject
-                        </button>
-
-                      </>
-                    )}
-
-                    {/* HIDE */}
-
-                    {selected.status === "Published" && (
-                      <button
-                        type="button"
-
-                        disabled={saving}
-
-                        aria-pressed={action === "hide"}
-
-                        onClick={() =>
-                          selectAction("hide")
-                        }
-
-                        className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold disabled:opacity-50 ${
-                          action === "hide"
-                            ? "border-[#DC2626] bg-[#FEE2E2] text-[#DC2626]"
-                            : "border-[#E2E8F0] text-[#334155]"
-                        }`}
-                      >
-                        <EyeOff size={16} />
-
-                        Hide Review
-                      </button>
-                    )}
-
-                  </div>
-
-                  {/* MODERATION CONFIRMATION */}
-
-                  {action && (
-                    <form
-                      onSubmit={submitModeration}
-                      className="mt-5 space-y-3"
-                    >
-
-                      <div
-                        className={`rounded-lg p-3 text-xs leading-5 ${
-                          action === "approve"
-                            ? "bg-[#F0FDF4] text-[#15803D]"
-                            : "bg-[#FFF7ED] text-[#9A3412]"
-                        }`}
-                      >
-                        {action === "approve"
-                          ? "Approving this review will make it visible to customers."
-                          : action === "reject"
-                            ? "Rejecting this review will prevent it from being published."
-                            : "Hiding this review will remove it from public visibility."}
-                      </div>
-
-                      {/* REASON */}
-
-                      <label
-                        htmlFor="moderation-reason"
-                        className="block text-sm font-semibold text-[#334155]"
-                      >
-                        Reason{" "}
-
-                        <span className="font-normal text-[#64748B]">
-                          {requiresReason
-                            ? "(required)"
-                            : "(optional)"}
-                        </span>
-                      </label>
-
-                      <textarea
-                        id="moderation-reason"
-
-                        value={reason}
-
-                        onChange={(event) => {
-                          setReason(event.target.value);
-                          setModerationError("");
-                        }}
-
-                        required={requiresReason}
-
-                        disabled={saving}
-
-                        maxLength={MAX_REASON_LENGTH}
-
-                        rows={4}
-
-                        placeholder="Explain your decision..."
-
-                        className="w-full resize-y rounded-xl border border-[#E2E8F0] bg-white p-3 text-sm leading-6 outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 disabled:opacity-50"
-                      />
-
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
-
-                        <span>
-                          Follow platform moderation policy.
-                        </span>
-
-                        <span className="shrink-0">
-                          {reason.length}/{MAX_REASON_LENGTH}
-                        </span>
-
-                      </div>
-
-                      {/* MODERATION ERROR */}
-
-                      {moderationError && (
-                        <div
-                          role="alert"
-                          className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]"
-                        >
-                          <AlertCircle
-                            size={16}
-                            className="shrink-0"
-                          />
-
-                          {moderationError}
-                        </div>
-                      )}
-
-                      {/* BUTTONS */}
-
-                      <div className="flex flex-wrap gap-2 pt-2">
-
-                        <button
-                          type="button"
-
                           disabled={saving}
 
                           onClick={() =>
-                            selectAction("")
+                            selectAction(item)
                           }
 
-                          className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                          className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${config.style}`}
                         >
-                          Cancel
+                          <Icon size={16} />
+
+                          {config.label}
                         </button>
-
-                        <button
-                          type="submit"
-
-                          disabled={!canModerate}
-
-                          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-                            action === "approve"
-                              ? "bg-[#15803D] hover:bg-[#166534]"
-                              : "bg-[#DC2626] hover:bg-[#B91C1C]"
-                          }`}
-                        >
-
-                          {saving ? (
-                            <>
-                              <Loader2
-                                size={16}
-                                className="animate-spin"
-                              />
-
-                              Saving...
-                            </>
-                          ) : (
-                            action === "approve"
-                              ? "Confirm Approval"
-                              : action === "reject"
-                                ? "Confirm Rejection"
-                                : "Confirm Hide"
-                          )}
-
-                        </button>
-
-                      </div>
-
-                    </form>
+                      );
+                    }
                   )}
 
                 </div>
-            )}
 
-            {allowedActions(selected.status).length === 0 && (
-              <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
-                No further moderation actions are available for this review.
-              </div>
-            )}
+              )}
 
-            {!selected.id && (
-              <p className="mt-4 text-xs text-[#B91C1C]">
-                Moderation is unavailable for this review.
-              </p>
-            )}
+              {/* ====================================
+                  CONFIRMATION MODE
+              ==================================== */}
 
-          </section>
+              {action && !staleReview && (
+
+                <div className="flex flex-wrap justify-end gap-2">
+
+                  {/* BACK BUTTON */}
+
+                  <button
+                    type="button"
+                    disabled={saving}
+
+                    onClick={() =>
+                      selectAction("")
+                    }
+
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Back
+                  </button>
+
+                  {/* CONFIRM BUTTON */}
+
+                  <button
+                    type="submit"
+                    disabled={!canModerate}
+
+                    className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${ACTIONS[action].confirmStyle}`}
+                  >
+
+                    {saving ? (
+
+                      <>
+                        <Loader2
+                          size={17}
+                          className="animate-spin"
+                        />
+
+                        Saving...
+                      </>
+
+                    ) : (
+
+                      <>
+                        {action === "approve" ? (
+                          <CheckCircle2 size={17} />
+                        ) : action === "reject" ? (
+                          <XCircle size={17} />
+                        ) : (
+                          <EyeOff size={17} />
+                        )}
+
+                        {ACTIONS[action].confirm}
+                      </>
+
+                    )}
+
+                  </button>
+
+                </div>
+
+              )}
+
+              {/* ====================================
+                  REVIEW STATUS CONFLICT
+              ==================================== */}
+
+              {staleReview && (
+
+                <div className="flex flex-wrap justify-end gap-2">
+
+                  <button
+                    type="button"
+                    onClick={closeReview}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700"
+                  >
+                    Close
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={refreshReviews}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#F97316] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#EA580C]"
+                  >
+                    <RefreshCw size={16} />
+
+                    Refresh Reviews
+                  </button>
+
+                </div>
+
+              )}
+
+              {/* FINALIZED REVIEWS */}
+
+              {!action &&
+                !staleReview &&
+                allowedActions(selected).length === 0 && (
+
+                <p className="text-center text-xs text-[#64748B]">
+                  No further moderation actions are
+                  available for this review.
+                </p>
+
+              )}
+
+            </footer>
+
+          </form>
+
         )}
 
-      </div>
+      </dialog>
+
     </div>
   );
 }

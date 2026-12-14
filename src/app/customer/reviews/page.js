@@ -1,7 +1,9 @@
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+
 import {
   AlertCircle,
   ArrowRight,
@@ -52,11 +54,15 @@ function reviewBookingId(review) {
   );
 }
 
+// =====================================
+// REVIEW STATUS
+// =====================================
+
 function reviewStatus(review) {
   const status = String(
     review?.status ??
-      review?.review_status ??
-      "Submitted"
+    review?.review_status ??
+    "Submitted"
   )
     .trim()
     .toLowerCase();
@@ -76,13 +82,18 @@ function reviewStatus(review) {
   if (
     status === "submitted" ||
     status === "pending" ||
-    status === "pending approval"
+    status === "pending approval" ||
+    status === "pending moderation"
   ) {
     return "Pending approval";
   }
 
   return "Status unavailable";
 }
+
+// =====================================
+// STATUS BADGE STYLES
+// =====================================
 
 function badgeClass(status) {
   if (status === "Published") {
@@ -103,6 +114,10 @@ function badgeClass(status) {
   return "bg-[#F1F5F9] text-[#64748B]";
 }
 
+// =====================================
+// DATE FORMATTER
+// =====================================
+
 function formatDate(value) {
   if (!value) return "Date unavailable";
 
@@ -118,6 +133,10 @@ function formatDate(value) {
     year: "numeric",
   });
 }
+
+// =====================================
+// DISPLAY NAME HELPER
+// =====================================
 
 function description(record, keys, fallback) {
   for (const path of keys) {
@@ -138,6 +157,10 @@ function description(record, keys, fallback) {
 
   return fallback;
 }
+
+// =====================================
+// GET REVIEW RATING
+// =====================================
 
 function getRating(review) {
   const value =
@@ -160,6 +183,10 @@ function getRating(review) {
   return rating;
 }
 
+// =====================================
+// NORMALIZE BOOKINGS RESPONSE
+// =====================================
+
 function unwrapBookings(response) {
   const payload = response?.data;
 
@@ -179,6 +206,10 @@ function unwrapBookings(response) {
     "Unexpected bookings API response"
   );
 }
+
+// =====================================
+// NORMALIZE REVIEWS RESPONSE
+// =====================================
 
 function unwrapReviews(response) {
   const payload = response?.data;
@@ -256,6 +287,7 @@ function ErrorMessage({ message, onRetry }) {
       className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#B91C1C]"
     >
       <span className="flex items-center gap-2">
+
         <AlertCircle
           size={18}
           className="shrink-0"
@@ -263,6 +295,7 @@ function ErrorMessage({ message, onRetry }) {
         />
 
         {message}
+
       </span>
 
       <button
@@ -282,33 +315,50 @@ function ErrorMessage({ message, onRetry }) {
 // =====================================
 
 export default function CustomerReviewsPage() {
+
   const [reviews, setReviews] = useState([]);
+
   const [bookings, setBookings] = useState([]);
 
   const [loading, setLoading] = useState(true);
 
-  const [reviewError, setReviewError] = useState("");
-  const [bookingError, setBookingError] = useState("");
+  const [reviewError, setReviewError] =
+    useState("");
 
-  const [filter, setFilter] = useState("all");
-  const [refresh, setRefresh] = useState(0);
+  const [bookingError, setBookingError] =
+    useState("");
+
+  const [filter, setFilter] =
+    useState("all");
+
+  const [refresh, setRefresh] =
+    useState(0);
 
   // =====================================
-  // FETCH REVIEWS AND BOOKINGS
+  // FETCH CUSTOMER REVIEWS AND BOOKINGS
+  //
+  // No service-progress API required.
+  // No customer confirmation required.
   // =====================================
 
   useEffect(() => {
     let alive = true;
 
     async function loadData() {
+
       setLoading(true);
+
       setReviewError("");
+
       setBookingError("");
 
       const [reviewResult, bookingResult] =
         await Promise.allSettled([
+
           Promise.resolve().then(() =>
-            apiClient(`/reviews/me?limit=${PAGE_LIMIT}`)
+            apiClient(
+              `/reviews/me?limit=${PAGE_LIMIT}`
+            )
           ),
 
           Promise.resolve().then(() =>
@@ -317,21 +367,27 @@ export default function CustomerReviewsPage() {
               limit: PAGE_LIMIT,
             })
           ),
+
         ]);
 
       if (!alive) return;
 
-      // CUSTOMER REVIEWS
+      // LOAD CUSTOMER REVIEWS
 
       try {
-        if (reviewResult.status !== "fulfilled") {
+
+        if (
+          reviewResult.status !== "fulfilled"
+        ) {
           throw reviewResult.reason;
         }
 
         setReviews(
           unwrapReviews(reviewResult.value)
         );
+
       } catch (error) {
+
         console.error(
           "Failed to load customer reviews:",
           error
@@ -342,19 +398,25 @@ export default function CustomerReviewsPage() {
         setReviewError(
           "Unable to load your reviews. Please try again."
         );
+
       }
 
-      // CUSTOMER BOOKINGS
+      // LOAD CUSTOMER BOOKINGS
 
       try {
-        if (bookingResult.status !== "fulfilled") {
+
+        if (
+          bookingResult.status !== "fulfilled"
+        ) {
           throw bookingResult.reason;
         }
 
         setBookings(
           unwrapBookings(bookingResult.value)
         );
+
       } catch (error) {
+
         console.error(
           "Failed to load customer bookings:",
           error
@@ -365,6 +427,7 @@ export default function CustomerReviewsPage() {
         setBookingError(
           "Unable to load your completed services. Please try again."
         );
+
       }
 
       setLoading(false);
@@ -375,6 +438,7 @@ export default function CustomerReviewsPage() {
     return () => {
       alive = false;
     };
+
   }, [refresh]);
 
   // =====================================
@@ -382,8 +446,13 @@ export default function CustomerReviewsPage() {
   // =====================================
 
   function retry() {
+
     setLoading(true);
-    setRefresh((number) => number + 1);
+
+    setRefresh(
+      (number) => number + 1
+    );
+
   }
 
   // =====================================
@@ -394,7 +463,9 @@ export default function CustomerReviewsPage() {
     () =>
       new Map(
         bookings
-          .filter((booking) => bookingId(booking))
+          .filter(
+            (booking) => bookingId(booking)
+          )
           .map((booking) => [
             bookingId(booking),
             booking,
@@ -404,7 +475,7 @@ export default function CustomerReviewsPage() {
   );
 
   // =====================================
-  // BOOKING ELIGIBILITY
+  // FIND ALREADY REVIEWED BOOKINGS
   // =====================================
 
   const reviewedBookingIds = useMemo(
@@ -417,15 +488,28 @@ export default function CustomerReviewsPage() {
     [reviews]
   );
 
+  // =====================================
+  // REVIEW ELIGIBILITY
+  //
+  // Customer can write a review when:
+  //
+  // 1. Provider completes the service.
+  // 2. Booking status is Completed.
+  // 3. Booking has not already been reviewed.
+  //
+  // Customer confirmation is NOT required.
+  // =====================================
+
   const awaitingReview = useMemo(
     () =>
       bookings.filter((booking) => {
+
         const id = bookingId(booking);
 
         const status = String(
           booking?.booking_status ??
-            booking?.status ??
-            ""
+          booking?.status ??
+          ""
         )
           .trim()
           .toLowerCase();
@@ -435,12 +519,14 @@ export default function CustomerReviewsPage() {
           OBJECT_ID.test(id) &&
           !reviewedBookingIds.has(id)
         );
+
       }),
+
     [bookings, reviewedBookingIds]
   );
 
   // =====================================
-  // REVIEW STATUS FILTERING
+  // PUBLISHED REVIEWS
   // =====================================
 
   const publishedReviews = useMemo(
@@ -451,6 +537,10 @@ export default function CustomerReviewsPage() {
       ),
     [reviews]
   );
+
+  // =====================================
+  // PENDING REVIEWS
+  // =====================================
 
   const pendingReviews = useMemo(
     () =>
@@ -466,6 +556,7 @@ export default function CustomerReviewsPage() {
   // =====================================
 
   const filteredReviews = useMemo(() => {
+
     const selectedReviews =
       filter === "published"
         ? publishedReviews
@@ -474,24 +565,27 @@ export default function CustomerReviewsPage() {
           : reviews;
 
     return [...selectedReviews].sort((a, b) => {
+
       const dateA =
         Date.parse(
           a.submittedAt ??
-            a.submitted_at ??
-            a.createdAt ??
-            a.created_at
+          a.submitted_at ??
+          a.createdAt ??
+          a.created_at
         ) || 0;
 
       const dateB =
         Date.parse(
           b.submittedAt ??
-            b.submitted_at ??
-            b.createdAt ??
-            b.created_at
+          b.submitted_at ??
+          b.createdAt ??
+          b.created_at
         ) || 0;
 
       return dateB - dateA;
+
     });
+
   }, [
     filter,
     reviews,
@@ -505,14 +599,18 @@ export default function CustomerReviewsPage() {
 
   const publishedRatings = publishedReviews
     .map(getRating)
-    .filter((rating) => rating !== null);
+    .filter(
+      (rating) => rating !== null
+    );
 
   const average =
     publishedRatings.length > 0
+
       ? publishedRatings.reduce(
           (sum, rating) => sum + rating,
           0
         ) / publishedRatings.length
+
       : null;
 
   const reviewDataAvailable =
@@ -525,27 +623,30 @@ export default function CustomerReviewsPage() {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-7 pb-8">
 
-      {/* =================================
-          PAGE HEADER
-      ================================= */}
+      {/* PAGE HEADER */}
 
       <header className="flex flex-wrap items-start justify-between gap-4">
 
         <div>
+
           <h1 className="text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
+
             My{" "}
+
             <span className="text-[#F97316]">
               Reviews
             </span>
+
           </h1>
 
           <p className="mt-2 text-sm text-[#64748B]">
             Review completed services, manage
             your ratings and submitted feedback.
           </p>
+
         </div>
 
-        {/* AVERAGE SCORE */}
+        {/* AVERAGE RATING CARD */}
 
         <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
 
@@ -555,37 +656,49 @@ export default function CustomerReviewsPage() {
           />
 
           <div>
+
             <p className="text-xs text-[#64748B]">
               Your Average Published Rating
             </p>
 
             <p className="text-lg font-extrabold text-[#0F172A]">
+
               {reviewDataAvailable &&
               average !== null
                 ? average.toFixed(1)
                 : "—"}
 
               {reviewDataAvailable && (
+
                 <span className="ml-1 text-xs font-normal text-[#64748B]">
+
                   / 5.0 ({publishedRatings.length}{" "}
+
                   {publishedRatings.length === 1
                     ? "review"
                     : "reviews"})
+
                 </span>
+
               )}
+
             </p>
+
           </div>
+
         </div>
+
       </header>
 
       {/* =================================
-          OVERVIEW CARDS
+          REVIEW OVERVIEW CARDS
       ================================= */}
 
       <section
         className="grid gap-4 sm:grid-cols-3"
         aria-label="Review overview"
       >
+
         {[
           {
             label: "Published Reviews",
@@ -593,40 +706,57 @@ export default function CustomerReviewsPage() {
             Icon: CheckCircle2,
             tone: "text-[#15803D] bg-[#DCFCE7]",
           },
+
           {
             label: "Pending Approval",
             count: pendingReviews.length,
             Icon: Clock3,
             tone: "text-[#B45309] bg-[#FFEDD5]",
           },
+
           {
             label: "Total Reviews",
             count: reviews.length,
             Icon: Star,
             tone: "text-[#F97316] bg-[#FFF7ED]",
           },
+
         ].map(({ label, count, Icon, tone }) => (
+
           <div
             key={label}
             className="flex items-center justify-between rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm"
           >
+
             <div>
+
               <p className="text-sm text-[#64748B]">
                 {label}
               </p>
 
               <p className="mt-2 text-3xl font-extrabold text-[#0F172A]">
-                {reviewDataAvailable ? count : "—"}
+
+                {reviewDataAvailable
+                  ? count
+                  : "—"}
+
               </p>
+
             </div>
 
-            <span
-              className={`rounded-xl p-3 ${tone}`}
-            >
-              <Icon size={22} aria-hidden="true" />
+            <span className={`rounded-xl p-3 ${tone}`}>
+
+              <Icon
+                size={22}
+                aria-hidden="true"
+              />
+
             </span>
+
           </div>
+
         ))}
+
       </section>
 
       {/* =================================
@@ -653,25 +783,35 @@ export default function CustomerReviewsPage() {
             !bookingError &&
             !reviewError &&
             awaitingReview.length > 0 && (
+
               <span className="ml-auto shrink-0 rounded-full bg-[#FFF7ED] px-3 py-1 text-xs font-semibold text-[#C2410C]">
+
                 {awaitingReview.length}
+
               </span>
+
             )}
+
         </div>
 
         <p className="mt-1 text-sm text-[#64748B]">
-          Choose a completed booking to write
-          your review.
+
+          Choose a booking marked completed by the provider
+          to write your review.
+
         </p>
 
-        {/* LOADING */}
+        {/* LOADING STATE */}
 
         {loading ? (
+
           <p
             role="status"
             className="mt-5 text-sm text-[#64748B]"
           >
+
             Loading completed bookings...
+
           </p>
 
         ) : bookingError ? (
@@ -679,10 +819,12 @@ export default function CustomerReviewsPage() {
           /* BOOKING ERROR */
 
           <div className="mt-5">
+
             <ErrorMessage
               message={bookingError}
               onRetry={retry}
             />
+
           </div>
 
         ) : reviewError ? (
@@ -690,10 +832,12 @@ export default function CustomerReviewsPage() {
           /* REVIEW ERROR */
 
           <div className="mt-5">
+
             <ErrorMessage
               message="Unable to load services available for review. Please try again."
               onRetry={retry}
             />
+
           </div>
 
         ) : awaitingReview.length === 0 ? (
@@ -709,15 +853,20 @@ export default function CustomerReviewsPage() {
             />
 
             <div>
+
               <p className="text-sm font-semibold text-[#0F172A]">
                 No services awaiting review
               </p>
 
               <p className="mt-1 text-xs leading-5 text-[#64748B]">
+
                 Your completed services available for
                 review will appear here.
+
               </p>
+
             </div>
+
           </div>
 
         ) : (
@@ -725,7 +874,9 @@ export default function CustomerReviewsPage() {
           /* COMPLETED BOOKING CARDS */
 
           <div className="mt-5 space-y-3">
+
             {awaitingReview.map((booking) => {
+
               const id = bookingId(booking);
 
               const name = description(
@@ -761,6 +912,7 @@ export default function CustomerReviewsPage() {
                 booking.updatedAt;
 
               return (
+
                 <article
                   key={id}
                   className="flex flex-col justify-between gap-4 rounded-xl border border-[#FED7AA] bg-[#FFFBF5] p-4 sm:flex-row sm:items-center"
@@ -771,10 +923,12 @@ export default function CustomerReviewsPage() {
                   <div className="flex min-w-0 items-start gap-3">
 
                     <span className="shrink-0 rounded-lg bg-[#FFEDD5] p-3 text-[#F97316]">
+
                       <Wrench
                         size={20}
                         aria-hidden="true"
                       />
+
                     </span>
 
                     <div className="min-w-0">
@@ -782,34 +936,50 @@ export default function CustomerReviewsPage() {
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
 
                         <span className="rounded-full bg-[#DCFCE7] px-2 py-1 font-bold text-[#15803D]">
+
                           Completed
+
                         </span>
 
                         <span>
+
                           {booking.booking_reference ||
                             `Booking ${id.slice(-6)}`}
+
                         </span>
 
                         {bookingDate && (
+
                           <span>
+
                             • {formatDate(bookingDate)}
+
                           </span>
+
                         )}
 
                       </div>
 
                       <h3 className="mt-2 break-words font-extrabold text-[#0F172A]">
+
                         {name}
+
                       </h3>
 
                       <p className="mt-1 break-words text-sm text-[#64748B]">
+
                         Service Provider:{" "}
 
                         <span className="font-semibold text-[#0F172A]">
+
                           {provider}
+
                         </span>
+
                       </p>
+
                     </div>
+
                   </div>
 
                   {/* WRITE REVIEW BUTTON */}
@@ -818,19 +988,26 @@ export default function CustomerReviewsPage() {
                     href={`/customer/reviews/write?bookingId=${encodeURIComponent(id)}`}
                     className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F97316] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#EA580C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
                   >
+
                     Write a Review
 
                     <ArrowRight
                       size={16}
                       aria-hidden="true"
                     />
+
                   </Link>
 
                 </article>
+
               );
+
             })}
+
           </div>
+
         )}
+
       </section>
 
       {/* =================================
@@ -847,56 +1024,80 @@ export default function CustomerReviewsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
 
           <h2 className="text-lg font-extrabold text-[#0F172A]">
+
             Your Feedback
+
           </h2>
 
           {/* REVIEW FILTER */}
 
           <select
             value={filter}
+
             onChange={(event) =>
               setFilter(event.target.value)
             }
-            disabled={loading || Boolean(reviewError)}
+
+            disabled={
+              loading ||
+              Boolean(reviewError)
+            }
+
             aria-label="Filter reviews"
+
             className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#0F172A] focus:outline-[#F97316] disabled:cursor-not-allowed disabled:opacity-60"
           >
+
             <option value="all">
+
               All Reviews
+
               {reviewDataAvailable
                 ? ` (${reviews.length})`
                 : ""}
+
             </option>
 
             <option value="published">
+
               Published
+
               {reviewDataAvailable
                 ? ` (${publishedReviews.length})`
                 : ""}
+
             </option>
 
             <option value="pending">
+
               Pending
+
               {reviewDataAvailable
                 ? ` (${pendingReviews.length})`
                 : ""}
+
             </option>
+
           </select>
+
         </div>
 
-        {/* LOADING */}
+        {/* LOADING REVIEWS */}
 
         {loading ? (
+
           <p
             role="status"
             className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-sm text-[#64748B]"
           >
+
             Loading reviews...
+
           </p>
 
         ) : reviewError ? (
 
-          /* ERROR */
+          /* REVIEW ERROR */
 
           <ErrorMessage
             message={reviewError}
@@ -916,28 +1117,37 @@ export default function CustomerReviewsPage() {
             />
 
             <p className="text-sm font-semibold text-[#0F172A]">
+
               {filter === "published"
                 ? "No published reviews"
                 : filter === "pending"
                   ? "No pending reviews"
                   : "No reviews yet"}
+
             </p>
 
             <p className="mt-1 text-sm text-[#64748B]">
+
               {filter === "all"
                 ? "Your submitted reviews will appear here."
                 : "There are no reviews matching this filter."}
+
             </p>
 
             {filter !== "all" && (
+
               <button
                 type="button"
                 onClick={() => setFilter("all")}
                 className="mt-3 text-sm font-semibold text-[#C2410C] hover:underline"
               >
+
                 View all reviews
+
               </button>
+
             )}
+
           </div>
 
         ) : (
@@ -945,6 +1155,7 @@ export default function CustomerReviewsPage() {
           /* REVIEW CARDS */
 
           filteredReviews.map((review) => {
+
             const status = reviewStatus(review);
 
             const id = recordId(
@@ -955,8 +1166,25 @@ export default function CustomerReviewsPage() {
               reviewBookingId(review)
             );
 
+            // =================================
+            // REVIEW EDITING PERMISSION
+            //
+            // Only pending reviews can be edited.
+            // Published, rejected and hidden
+            // reviews cannot be edited.
+            // =================================
+
+            const moderationStatus = String(
+              review.moderationStatus ??
+              review.moderation_status ??
+              ""
+            )
+              .trim()
+              .toLowerCase();
+
             const canEdit =
-              status === "Published" &&
+              status === "Pending approval" &&
+              moderationStatus === "pending" &&
               OBJECT_ID.test(id);
 
             const name = description(
@@ -967,6 +1195,7 @@ export default function CustomerReviewsPage() {
                 "service.name",
                 "service.title",
               ],
+
               description(
                 booking,
                 [
@@ -989,6 +1218,7 @@ export default function CustomerReviewsPage() {
                 "provider.display_name",
                 "provider.name",
               ],
+
               description(
                 booking,
                 [
@@ -1004,13 +1234,14 @@ export default function CustomerReviewsPage() {
             );
 
             return (
+
               <article
                 key={
                   id ||
                   reviewBookingId(review) ||
-                  review
-                    .submittedAt
+                  review.submittedAt
                 }
+
                 className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6"
               >
 
@@ -1022,37 +1253,56 @@ export default function CustomerReviewsPage() {
 
                     <div className="flex flex-wrap items-center gap-2">
 
+                      {/* REVIEW STATUS */}
+
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-bold ${badgeClass(status)}`}
                       >
+
                         {status}
+
                       </span>
 
+                      {/* SUBMITTED DATE */}
+
                       <span className="text-xs text-[#64748B]">
+
                         {formatDate(
                           review.submittedAt ??
-                            review.submitted_at ??
-                            review.createdAt ??
-                            review.created_at
+                          review.submitted_at ??
+                          review.createdAt ??
+                          review.created_at
                         )}
+
                       </span>
 
                     </div>
 
+                    {/* SERVICE NAME */}
+
                     <h3 className="mt-3 break-words text-base font-extrabold text-[#0F172A] sm:text-lg">
+
                       {name}
+
                     </h3>
 
+                    {/* PROVIDER NAME */}
+
                     <p className="mt-1 break-words text-sm text-[#64748B]">
+
                       Provider:{" "}
 
                       <span className="font-semibold text-[#0F172A]">
+
                         {provider}
+
                       </span>
+
                     </p>
+
                   </div>
 
-                  {/* STARS */}
+                  {/* STAR RATING */}
 
                   <RatingStars
                     value={getRating(review)}
@@ -1063,36 +1313,48 @@ export default function CustomerReviewsPage() {
                 {/* REVIEW TEXT */}
 
                 <p className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-[#F8FAFC] p-4 text-sm leading-7 text-[#334155]">
+
                   {review.text ||
                     review.review_text ||
                     "No written feedback provided."}
+
                 </p>
 
-                {/* EDIT REVIEW BUTTON */}
+                {/* EDIT PENDING REVIEW BUTTON */}
 
                 {canEdit && (
+
                   <div className="mt-4 flex justify-end border-t border-[#F1F5F9] pt-4">
 
                     <Link
                       href={`/customer/reviews/${encodeURIComponent(id)}/edit`}
+
                       className="inline-flex items-center gap-2 rounded-lg border border-[#FDBA74] bg-[#FFF7ED] px-4 py-2.5 text-sm font-semibold text-[#C2410C] transition hover:bg-[#FFEDD5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
                     >
+
                       <Pencil
                         size={16}
                         aria-hidden="true"
                       />
 
                       Edit Review
+
                     </Link>
 
                   </div>
+
                 )}
 
               </article>
+
             );
+
           })
+
         )}
+
       </section>
+
     </div>
   );
 }

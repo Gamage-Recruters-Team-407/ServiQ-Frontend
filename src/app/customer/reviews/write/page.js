@@ -1,17 +1,8 @@
 "use client";
 
-import {
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  useRouter,
-  useSearchParams,
-} from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import {
   AlertCircle,
@@ -40,18 +31,14 @@ const RATING_LABELS = [
   "Excellent!",
 ];
 
-// ======================================
-// HELPER FUNCTIONS
-// ======================================
+// Helper functions
 
 function formatDate(date) {
   if (!date) return null;
 
   const value = new Date(date);
 
-  if (Number.isNaN(value.getTime())) {
-    return null;
-  }
+  if (Number.isNaN(value.getTime())) return null;
 
   return value.toLocaleDateString("en-GB", {
     day: "numeric",
@@ -60,23 +47,13 @@ function formatDate(date) {
   });
 }
 
-function getDisplayValue(
-  booking,
-  keys,
-  fallback
-) {
+function getDisplayValue(booking, keys, fallback) {
   for (const key of keys) {
     const candidate = key
       .split(".")
-      .reduce(
-        (value, part) => value?.[part],
-        booking
-      );
+      .reduce((value, part) => value?.[part], booking);
 
-    if (
-      typeof candidate === "string" &&
-      candidate.trim()
-    ) {
+    if (typeof candidate === "string" && candidate.trim()) {
       return candidate.trim();
     }
   }
@@ -84,9 +61,7 @@ function getDisplayValue(
   return fallback;
 }
 
-// ======================================
-// REVIEW FORM CONTENT
-// ======================================
+// Review form
 
 function ReviewContent({ bookingId }) {
   const router = useRouter();
@@ -97,43 +72,46 @@ function ReviewContent({ bookingId }) {
   const [refresh, setRefresh] = useState(0);
 
   const [rating, setRating] = useState(0);
-  const [hoveredRating, setHoveredRating] =
-    useState(0);
+  const [hoveredRating, setHoveredRating] = useState(0);
+  const [reviewText, setReviewText] = useState("");
 
-  const [reviewText, setReviewText] =
-    useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submissionLocked, setSubmissionLocked] = useState(false);
 
-  const [submitting, setSubmitting] =
-    useState(false);
-
-  const [submitError, setSubmitError] =
-    useState("");
+  const [success, setSuccess] = useState(false);
 
   const submitLock = useRef(false);
 
-  // ======================================
-  // LOAD REAL BOOKING INFORMATION
-  // ======================================
+  // Redirect after displaying the green success message
+
+  useEffect(() => {
+    if (!success) return;
+
+    const timer = window.setTimeout(() => {
+      router.replace("/customer/reviews");
+    }, 2000);
+
+    return () => window.clearTimeout(timer);
+  }, [success, router]);
+
+  // Load booking information
 
   useEffect(() => {
     if (!bookingId) {
       setBooking(null);
-
       setLoadError(
         "Please select a completed service from My Reviews."
       );
-
       setLoading(false);
       return;
     }
 
     if (!ID_PATTERN.test(bookingId)) {
       setBooking(null);
-
       setLoadError(
         "This booking could not be found. Please select a valid booking."
       );
-
       setLoading(false);
       return;
     }
@@ -144,49 +122,38 @@ function ReviewContent({ bookingId }) {
       setLoading(true);
       setBooking(null);
       setLoadError("");
+      setSubmitError("");
+      setSubmissionLocked(false);
 
       try {
         const response =
-          await bookingService.getBookingById(
-            bookingId
-          );
+          await bookingService.getBookingById(bookingId);
 
         const result =
-          response?.data?.booking ??
-          response?.data;
+          response?.data?.booking ?? response?.data;
 
         if (
           !result ||
           typeof result !== "object" ||
           Array.isArray(result)
         ) {
-          throw new Error(
-            "Booking information unavailable"
-          );
+          throw new Error("Booking information unavailable");
         }
 
         if (!active) return;
 
         setBooking(result);
-
       } catch (error) {
         if (!active) return;
 
-        console.error(
-          "Failed to load booking:",
-          error
-        );
+        console.error("Failed to load booking:", error);
 
         setBooking(null);
-
         setLoadError(
-          "Unable to load your booking details. Please try again."
+          "Unable to load booking details. Please try again."
         );
-
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     }
 
@@ -197,14 +164,10 @@ function ReviewContent({ bookingId }) {
     };
   }, [bookingId, refresh]);
 
-  // ======================================
-  // BOOKING INFORMATION
-  // ======================================
+  // Booking information
 
   const bookingStatus = String(
-    booking?.booking_status ??
-      booking?.status ??
-      ""
+    booking?.booking_status ?? booking?.status ?? ""
   ).trim();
 
   const completed =
@@ -243,8 +206,10 @@ function ReviewContent({ bookingId }) {
       booking?.updatedAt
   );
 
-  const displayRating =
-    hoveredRating || rating;
+  const displayRating = hoveredRating || rating;
+
+  // Review eligibility
+  // Customer confirmation is not required.
 
   const canReview =
     Boolean(booking) &&
@@ -259,33 +224,21 @@ function ReviewContent({ bookingId }) {
     rating >= 1 &&
     rating <= 5 &&
     reviewText.length <= MAX_REVIEW_LENGTH &&
-    !submitting;
-
-  // ======================================
-  // RETRY BOOKING REQUEST
-  // ======================================
+    !submissionLocked &&
+    !submitting &&
+    !success;
 
   function retryBooking() {
     setLoading(true);
-
-    setRefresh(
-      (previous) => previous + 1
-    );
+    setRefresh((previous) => previous + 1);
   }
 
-  // ======================================
-  // SUBMIT REAL REVIEW
-  // ======================================
+  // Submit review
 
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (
-      !canSubmit ||
-      submitLock.current
-    ) {
-      return;
-    }
+    if (!canSubmit || submitLock.current) return;
 
     setSubmitError("");
     setSubmitting(true);
@@ -295,42 +248,44 @@ function ReviewContent({ bookingId }) {
     try {
       await apiClient("/reviews", {
         method: "POST",
-
         body: {
           booking_id: bookingId,
           rating_value: rating,
-          review_text:
-            reviewText.trim() || null,
+          review_text: reviewText.trim() || null,
         },
       });
 
-      // Return to My Reviews after successful submission.
+      // Show success message.
+      // The useEffect redirects after 2 seconds.
 
-      router.replace("/customer/reviews");
-
+      setSuccess(true);
+      setSubmitting(false);
+      setHoveredRating(0);
     } catch (error) {
-      console.error(
-        "Failed to submit review:",
-        error
+      console.error("Failed to submit review:", error);
+
+      const status = Number(
+        error?.status ?? error?.response?.status
       );
 
-      const status =
-        error?.status ??
-        error?.response?.status;
-
       if (status === 409) {
+        setSubmissionLocked(true);
         setSubmitError(
           "You may have already reviewed this service. Please check My Reviews."
         );
-
-      } else if (
-        status === 401 ||
-        status === 403
-      ) {
+      } else if (status === 401) {
         setSubmitError(
-          "You are not authorized to review this booking. Please check your account and booking details."
+          "Your session has expired. Please sign in again."
         );
-
+      } else if (status === 403 || status === 404) {
+        setSubmissionLocked(true);
+        setSubmitError(
+          "This booking is not currently eligible for review. Please check your account and service completion in My Reviews."
+        );
+      } else if (status === 400 || status === 422) {
+        setSubmitError(
+          "Please check your rating and review text before submitting."
+        );
       } else {
         setSubmitError(
           "Unable to submit your review. Please try again."
@@ -342,44 +297,29 @@ function ReviewContent({ bookingId }) {
     }
   }
 
-  // ======================================
-  // PAGE UI
-  // ======================================
+  // Page UI
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-8">
-
-      {/* BACK LINK */}
 
       <Link
         href="/customer/reviews"
         className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-[#64748B] transition hover:text-[#EA580C]"
       >
         <ArrowLeft size={17} />
-
         Back to My Reviews
       </Link>
 
-      {/* MAIN REVIEW CARD */}
-
       <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] border-t-4 border-t-[#F97316] bg-white shadow-sm">
-
         <div className="p-5 sm:p-8">
 
-          {/* =================================
-              PAGE HEADER
-          ================================= */}
+          {/* Page header */}
 
           <div className="flex flex-wrap items-start justify-between gap-4">
-
             <div className="min-w-0">
-
               <h1 className="text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-3xl">
                 How was your{" "}
-
-                <span className="text-[#F97316]">
-                  service?
-                </span>
+                <span className="text-[#F97316]">service?</span>
               </h1>
 
               <p className="mt-2 break-words text-sm text-[#64748B]">
@@ -393,18 +333,10 @@ function ReviewContent({ bookingId }) {
               {booking && (
                 <p className="mt-1 break-words text-sm text-[#64748B]">
                   {providerName}
-
-                  {displayDate && (
-                    <>
-                      {" • "}
-                      {displayDate}
-                    </>
-                  )}
+                  {displayDate && ` • ${displayDate}`}
                 </p>
               )}
             </div>
-
-            {/* BOOKING STATUS */}
 
             {booking && !loading && (
               <span
@@ -422,15 +354,12 @@ function ReviewContent({ bookingId }) {
 
                 {completed
                   ? "Completed"
-                  : bookingStatus ||
-                    "Status unavailable"}
+                  : bookingStatus || "Status unavailable"}
               </span>
             )}
           </div>
 
-          {/* =================================
-              BOOKING LOADING STATE
-          ================================= */}
+          {/* Loading state */}
 
           {loading && (
             <div
@@ -441,14 +370,11 @@ function ReviewContent({ bookingId }) {
                 size={20}
                 className="animate-spin text-[#F97316]"
               />
-
               Loading booking details...
             </div>
           )}
 
-          {/* =================================
-              BOOKING ERROR STATE
-          ================================= */}
+          {/* Booking error */}
 
           {!loading && loadError && (
             <div
@@ -456,7 +382,6 @@ function ReviewContent({ bookingId }) {
               className="mt-6 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-5"
             >
               <div className="flex items-start gap-3">
-
                 <AlertCircle
                   size={20}
                   className="mt-0.5 shrink-0 text-[#C2410C]"
@@ -472,7 +397,6 @@ function ReviewContent({ bookingId }) {
                   </p>
 
                   <div className="mt-4 flex flex-wrap items-center gap-4">
-
                     {ID_PATTERN.test(bookingId) && (
                       <button
                         type="button"
@@ -480,7 +404,6 @@ function ReviewContent({ bookingId }) {
                         className="inline-flex items-center gap-2 rounded-lg bg-[#FFEDD5] px-4 py-2 text-xs font-bold text-[#C2410C] transition hover:bg-[#FED7AA]"
                       >
                         <RefreshCw size={15} />
-
                         Try again
                       </button>
                     )}
@@ -491,26 +414,21 @@ function ReviewContent({ bookingId }) {
                     >
                       Return to My Reviews
                     </Link>
-
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* =================================
-              PROVIDER INFORMATION
-          ================================= */}
+          {/* Provider information */}
 
           {booking && !loading && !loadError && (
             <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFEDD5] text-[#EA580C]">
                 <Hammer size={24} />
               </div>
 
               <div className="min-w-0 flex-1">
-
                 <p className="break-words font-bold text-[#0F172A]">
                   {providerName}
                 </p>
@@ -520,146 +438,109 @@ function ReviewContent({ bookingId }) {
                     booking.bookingReference ??
                     "Service booking"}
                 </p>
-
               </div>
 
               {completed && (
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
-
                   <CheckCircle2 size={16} />
-
                   Service completed
                 </div>
               )}
             </div>
           )}
 
-          {/* =================================
-              INCOMPLETE BOOKING
-          ================================= */}
+          {/* Incomplete service warning */}
 
-          {booking &&
-            !loading &&
-            !loadError &&
-            !completed && (
-              <div
-                role="alert"
-                className="mt-5 flex items-start gap-3 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-4 text-sm text-[#9A3412]"
-              >
-                <AlertCircle
-                  size={19}
-                  className="mt-0.5 shrink-0"
-                />
+          {booking && !loading && !loadError && !completed && (
+            <div
+              role="alert"
+              className="mt-5 flex items-start gap-3 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-4 text-sm text-[#9A3412]"
+            >
+              <AlertCircle
+                size={19}
+                className="mt-0.5 shrink-0"
+              />
 
-                <div>
-                  <p className="font-semibold">
-                    This service is not completed yet.
-                  </p>
+              <div>
+                <p className="font-semibold">
+                  This service is not completed yet.
+                </p>
 
-                  <p className="mt-1 leading-6">
-                    You can submit your review once
-                    the service has been completed.
-                  </p>
+                <p className="mt-1 leading-6">
+                  You can submit your review after the provider
+                  completes the service.
+                </p>
 
-                  <Link
-                    href="/customer/reviews"
-                    className="mt-3 inline-block font-semibold underline"
-                  >
-                    Return to My Reviews
-                  </Link>
-                </div>
+                <Link
+                  href="/customer/reviews"
+                  className="mt-3 inline-block font-semibold underline"
+                >
+                  Return to My Reviews
+                </Link>
               </div>
-            )}
+            </div>
+          )}
 
-          {/* =================================
-              REVIEW FORM
-
-              Only available for completed bookings.
-          ================================= */}
+          {/* Review form */}
 
           {canReview && (
             <form
               onSubmit={handleSubmit}
               className="mt-7 space-y-7"
             >
-
               <fieldset
-                disabled={submitting}
+                disabled={
+                  submitting || submissionLocked || success
+                }
                 className="min-w-0 space-y-7 disabled:opacity-70"
               >
 
-                {/* STAR RATING */}
+                {/* Star rating */}
 
                 <div className="border-t border-[#E2E8F0] pt-7">
-
                   <div className="rounded-xl border border-[#FFEDD5] bg-[#FFFBF7] px-3 py-6 text-center sm:px-4 sm:py-8">
-
                     <p
                       id="rating-label"
                       className="text-xs font-extrabold uppercase tracking-widest text-[#0F172A]"
                     >
                       Overall Rating{" "}
-
-                      <span className="text-[#DC2626]">
-                        *
-                      </span>
+                      <span className="text-[#DC2626]">*</span>
                     </p>
 
                     <div
                       role="group"
                       aria-labelledby="rating-label"
                       className="mt-4 flex justify-center gap-1 sm:gap-4"
-                      onMouseLeave={() =>
-                        setHoveredRating(0)
-                      }
+                      onMouseLeave={() => setHoveredRating(0)}
                     >
-                      {[1, 2, 3, 4, 5].map(
-                        (value) => (
-                          <button
-                            type="button"
-                            key={value}
-
-                            onMouseEnter={() =>
-                              setHoveredRating(value)
-                            }
-
-                            onFocus={() =>
-                              setHoveredRating(value)
-                            }
-
-                            onBlur={() =>
-                              setHoveredRating(0)
-                            }
-
-                            onClick={() => {
-                              setRating(value);
-                              setSubmitError("");
-                            }}
-
-                            aria-label={`Rate ${value} ${
-                              value === 1
-                                ? "star"
-                                : "stars"
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <button
+                          type="button"
+                          key={value}
+                          onMouseEnter={() => setHoveredRating(value)}
+                          onFocus={() => setHoveredRating(value)}
+                          onBlur={() => setHoveredRating(0)}
+                          onClick={() => {
+                            setRating(value);
+                            setSubmitError("");
+                          }}
+                          aria-label={`Rate ${value} ${
+                            value === 1 ? "star" : "stars"
+                          }`}
+                          aria-pressed={rating === value}
+                          className="rounded-lg p-1 transition hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
+                        >
+                          <Star
+                            strokeWidth={1.6}
+                            aria-hidden="true"
+                            className={`h-8 w-8 sm:h-10 sm:w-10 ${
+                              value <= displayRating
+                                ? "fill-[#F97316] text-[#F97316]"
+                                : "fill-white text-[#CBD5E1]"
                             }`}
-
-                            aria-pressed={
-                              rating === value
-                            }
-
-                            className="rounded-lg p-1 transition hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
-                          >
-                            <Star
-                              strokeWidth={1.6}
-                              aria-hidden="true"
-                              className={`h-8 w-8 sm:h-10 sm:w-10 ${
-                                value <= displayRating
-                                  ? "fill-[#F97316] text-[#F97316]"
-                                  : "fill-white text-[#CBD5E1]"
-                              }`}
-                            />
-                          </button>
-                        )
-                      )}
+                          />
+                        </button>
+                      ))}
                     </div>
 
                     <p
@@ -672,30 +553,22 @@ function ReviewContent({ bookingId }) {
                     >
                       {displayRating
                         ? `${displayRating}.0 / 5.0 — ${
-                            RATING_LABELS[
-                              displayRating
-                            ]
+                            RATING_LABELS[displayRating]
                           }`
                         : "Select a star to rate your experience"}
                     </p>
-
                   </div>
                 </div>
 
-                {/* =================================
-                    WRITTEN REVIEW
-                ================================= */}
+                {/* Written review */}
 
                 <div>
-
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-
                     <label
                       htmlFor="review-text"
                       className="text-sm font-bold text-[#0F172A]"
                     >
                       Write your review{" "}
-
                       <span className="font-normal text-[#64748B]">
                         (optional)
                       </span>
@@ -704,67 +577,46 @@ function ReviewContent({ bookingId }) {
                     <span className="text-xs text-[#64748B]">
                       Your feedback helps others
                     </span>
-
                   </div>
 
                   <textarea
                     id="review-text"
-
                     value={reviewText}
-
                     onChange={(event) =>
-                      setReviewText(
-                        event.target.value
-                      )
+                      setReviewText(event.target.value)
                     }
-
-                    maxLength={
-                      MAX_REVIEW_LENGTH
-                    }
-
+                    maxLength={MAX_REVIEW_LENGTH}
                     rows={6}
-
                     aria-describedby="review-help review-count"
-
                     placeholder="Tell us about your experience. What went well, and what could be improved?"
-
                     className="w-full resize-y rounded-xl border border-[#E2E8F0] bg-white p-4 text-sm leading-7 text-[#0F172A] outline-none transition placeholder:text-[#94A3B8] focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15"
                   />
 
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
-
                     <p id="review-help">
-
                       <Sparkles
                         size={13}
                         className="mr-1 inline text-[#F97316]"
                         aria-hidden="true"
                       />
-
                       Be specific, fair and respectful.
                     </p>
 
                     <span
                       id="review-count"
                       className={
-                        reviewText.length ===
-                        MAX_REVIEW_LENGTH
+                        reviewText.length === MAX_REVIEW_LENGTH
                           ? "font-semibold text-[#EA580C]"
                           : ""
                       }
                     >
-                      {reviewText.length}/
-                      {MAX_REVIEW_LENGTH}
+                      {reviewText.length}/{MAX_REVIEW_LENGTH}
                     </span>
-
                   </div>
                 </div>
-
               </fieldset>
 
-              {/* =================================
-                  SUBMISSION ERROR
-              ================================= */}
+              {/* Error message */}
 
               {submitError && (
                 <div
@@ -775,29 +627,32 @@ function ReviewContent({ bookingId }) {
                     size={18}
                     className="mt-0.5 shrink-0"
                   />
-
-                  <span>
-                    {submitError}
-                  </span>
-
+                  <span>{submitError}</span>
                 </div>
               )}
 
-              {/* =================================
-                  FORM ACTIONS
-              ================================= */}
+              {/* Green success message */}
+
+              {success && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm font-medium text-green-700"
+                >
+                  <CheckCircle2 size={18} className="shrink-0" />
+                  Review submitted successfully.
+                </div>
+              )}
+
+              {/* Form actions */}
 
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E2E8F0] pt-6">
-
                 <p className="max-w-sm text-xs leading-5 text-[#64748B]">
-                  Your honest feedback helps other
-                  customers make informed decisions.
+                  Your review will be published only after admin
+                  approval. You can edit it while approval is pending.
                 </p>
 
                 <div className="flex w-full flex-wrap justify-end gap-3 sm:w-auto">
-
-                  {/* CANCEL BUTTON */}
-
                   {submitting ? (
                     <span
                       aria-disabled="true"
@@ -810,11 +665,9 @@ function ReviewContent({ bookingId }) {
                       href="/customer/reviews"
                       className="rounded-lg border border-[#E2E8F0] bg-white px-5 py-3 text-sm font-bold text-[#334155] transition hover:bg-[#F8FAFC]"
                     >
-                      Cancel
+                      {success ? "Back to My Reviews" : "Cancel"}
                     </Link>
                   )}
-
-                  {/* SUBMIT REVIEW BUTTON */}
 
                   <button
                     type="submit"
@@ -823,43 +676,37 @@ function ReviewContent({ bookingId }) {
                   >
                     {submitting ? (
                       <>
-                        <Loader2
-                          size={17}
-                          className="animate-spin"
-                        />
-
+                        <Loader2 size={17} className="animate-spin" />
                         Submitting...
+                      </>
+                    ) : success ? (
+                      <>
+                        <CheckCircle2 size={17} />
+                        Submitted
                       </>
                     ) : (
                       <>
                         <Star size={17} />
-
                         Submit Review
                       </>
                     )}
                   </button>
-
                 </div>
               </div>
 
             </form>
           )}
-
         </div>
       </div>
     </div>
   );
 }
 
-// ======================================
-// READ BOOKING ID FROM URL
-// ======================================
+// Read booking ID from URL
 
 function ReviewRoute() {
   const params = useSearchParams();
-
-  const bookingId =
-    params.get("bookingId")?.trim() || "";
+  const bookingId = params.get("bookingId")?.trim() || "";
 
   return (
     <ReviewContent
@@ -869,9 +716,7 @@ function ReviewRoute() {
   );
 }
 
-// ======================================
-// MAIN WRITE REVIEW PAGE
-// ======================================
+// Main Write Review page
 
 export default function WriteReviewPage() {
   return (
@@ -885,7 +730,6 @@ export default function WriteReviewPage() {
             size={20}
             className="animate-spin text-[#F97316]"
           />
-
           Loading review form...
         </div>
       }
