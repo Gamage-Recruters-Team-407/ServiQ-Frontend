@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { commissionService } from "../../../services/commissionService";
 import CommissionRuleModal from "../../../components/admin/CommissionRuleModal";
 import CommissionCalculator from "../../../components/admin/CommissionCalculator";
+import CommissionTransactions from "../../../components/admin/CommissionTransactions";
 import styles from "./CommissionManagement.module.css";
 
 const PAGE_LIMIT = 10;
@@ -179,6 +180,9 @@ export default function AdminCommissionsPage() {
 
       {/* Commission Calculation */}
       <CommissionCalculator />
+
+      {/* Commission Transaction Records */}
+      <CommissionTransactions />
 
       {/* Summary and Filter */}
       <div className={styles.summaryCard}>

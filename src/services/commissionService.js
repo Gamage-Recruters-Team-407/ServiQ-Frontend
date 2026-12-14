@@ -37,6 +37,26 @@ export const commissionService = {
     return apiClient(`/commissions/me${query ? `?${query}` : ""}`);
   },
 
+  // Commission transactions
+  getCommissionSummary: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/commissions/summary${query ? `?${query}` : ""}`);
+  },
+
+  getCommission: (id) => apiClient(`/commissions/${id}`),
+
+  updateCommissionStatus: (id, status, reason) =>
+    apiClient(`/commissions/${id}/status`, {
+      method: "PATCH",
+      body: { status, ...(reason ? { reason } : {}) }
+    }),
+
+  adjustCommission: (id, adjustment_amount, reason) =>
+    apiClient(`/commissions/${id}/adjust`, {
+      method: "POST",
+      body: { adjustment_amount, reason }
+    }),
+
   calculateCommission: (transactionData) =>
     apiClient("/commissions/calculate", {
       method: "POST",
