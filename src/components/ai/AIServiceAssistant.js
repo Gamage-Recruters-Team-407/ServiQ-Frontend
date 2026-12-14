@@ -12,6 +12,84 @@ const INITIAL_MESSAGE = {
     "Hi! I'm ServiQ Assistant. Tell me what local service you need, your city, and your budget — or ask how booking, comparison, or payments work."
 };
 
+function renderInlineMarkdown(text) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={index}>{part.slice(2, -2)}</strong>
+    ) : (
+      part
+    )
+  );
+}
+
+function AssistantMessageContent({ content }) {
+  const blocks = [];
+  let paragraph = [];
+  let listType = null;
+  let listItems = [];
+
+  function flushParagraph() {
+    if (paragraph.length > 0) {
+      blocks.push({ type: "paragraph", content: paragraph.join("\n") });
+      paragraph = [];
+    }
+  }
+
+  function flushList() {
+    if (listItems.length > 0) {
+      blocks.push({ type: listType, items: listItems });
+      listType = null;
+      listItems = [];
+    }
+  }
+
+  for (const line of String(content || "").split(/\r?\n/)) {
+    const orderedItem = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    const unorderedItem = line.match(/^\s*[-*]\s+(.*)$/);
+
+    if (orderedItem || unorderedItem) {
+      flushParagraph();
+      const nextListType = orderedItem ? "ordered" : "unordered";
+      if (listType && listType !== nextListType) flushList();
+      listType = nextListType;
+      listItems.push((orderedItem || unorderedItem)[1]);
+    } else if (!line.trim()) {
+      flushParagraph();
+      flushList();
+    } else {
+      flushList();
+      paragraph.push(line);
+    }
+  }
+
+  flushParagraph();
+  flushList();
+
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, index) => {
+        if (block.type === "paragraph") {
+          return (
+            <p key={index} className="whitespace-pre-line">
+              {renderInlineMarkdown(block.content)}
+            </p>
+          );
+        }
+
+        const ListTag = block.type === "ordered" ? "ol" : "ul";
+        const listStyle = block.type === "ordered" ? "list-decimal" : "list-disc";
+        return (
+          <ListTag key={index} className={`${listStyle} space-y-1 pl-5`}>
+            {block.items.map((item, itemIndex) => (
+              <li key={itemIndex}>{renderInlineMarkdown(item)}</li>
+            ))}
+          </ListTag>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function AIServiceAssistant() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -142,7 +220,7 @@ export default function AIServiceAssistant() {
                       : "border border-slate-200 bg-white text-slate-800 shadow-sm"
                   }`}
                 >
-                  <p className="whitespace-pre-line">{msg.content}</p>
+                  <AssistantMessageContent content={msg.content} />
                 </div>
 
                 {/* Clarification Quick Chips */}
@@ -198,10 +276,7 @@ export default function AIServiceAssistant() {
                                 Details
                               </Link>
                               <Link
-                                href={
-                                  prov.links?.bookNow ||
-                                  `/bookings/new?providerId=${encodeURIComponent(prov.providerId)}&serviceId=${encodeURIComponent(prov.serviceId)}`
-                                }
+                                href={`/customer/bookings/new?provider_id=${encodeURIComponent(prov.providerId)}&service_id=${encodeURIComponent(prov.serviceId)}`}
                                 onClick={() => setIsOpen(false)}
                                 className="rounded-md bg-orange-600 px-2.5 py-1 font-semibold text-white hover:bg-orange-700"
                               >

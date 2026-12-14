@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import AISearchPanel from "@/components/ai/AISearchPanel";
 
 // Fictional data: for this frontend demo only.
 const services = [
@@ -392,17 +393,13 @@ export default function ServiceDetailsPage() {
     if (typeof window !== "undefined") {
       sessionStorage.setItem("serviq_pending_booking", JSON.stringify(bookingPayload));
     }
+    // Booking flow (SRS 13.9): Book -> Create Booking -> provider accepts -> Pay now.
+    // Agreed with Dev4 (Service Details) and Dev10 (Payments).
     const qs = new URLSearchParams({
-      serviceId: bookingPayload.serviceId,
-      serviceName: bookingPayload.serviceName,
-      category: bookingPayload.category,
-      providerId: bookingPayload.providerId,
-      providerName: bookingPayload.providerName,
-      providerCity: bookingPayload.providerCity,
-      price: String(bookingPayload.price),
-      unit: bookingPayload.unit,
+      service_id: String(bookingPayload.serviceId),
+      provider_id: String(bookingPayload.providerId),
     }).toString();
-    router.push(`/payments?${qs}`);
+    router.push(`/customer/bookings/new?${qs}`);
   };
 
   const active =
@@ -524,6 +521,8 @@ export default function ServiceDetailsPage() {
             Fictional providers and prices · No real bookings
           </span>
         </div>
+
+        <AISearchPanel />
 
         <div className="mt-6! grid items-start gap-6 lg:grid-cols-[310px_minmax(0,1fr)]">
           {/* LEFT SIDEBAR: SERVICE BROWSER */}
@@ -969,7 +968,7 @@ export default function ServiceDetailsPage() {
                       onClick={() => handleBookProvider(chosen)}
                       className="rounded-xl bg-[#F97316]! px-4! py-2.5! text-xs font-bold text-white shadow-sm transition hover:bg-[#EA580C]!"
                     >
-                      Book &amp; Pay
+                      Book
                     </button>
                   </div>
                 )}

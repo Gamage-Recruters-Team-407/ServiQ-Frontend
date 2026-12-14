@@ -1,3 +1,4 @@
+
 import { Calendar, Clock, Sun, Pin } from "./icons";
 import { formatDate, formatDuration, timeLabel, toMinutes } from "@/utils/dateUtils";
 
@@ -25,13 +26,13 @@ export default function StatsBar({ schedules, month, todayKey }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {cards.map(({ label, value, hint, Icon }) => (
-        <div key={label} className="min-w-0 rounded-2xl border border-slategray-line bg-white p-4 shadow-sm">
+        <div key={label} className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slategray">{label}</p>
-            <span className="rounded-lg bg-ecstasy-soft p-1.5 text-christine"><Icon /></span>
+            <p className="text-xs font-medium text-[#64748B]">{label}</p>
+            <span className="rounded-lg bg-[#FFEDD5] p-1.5 text-[#EA580C]"><Icon /></span>
           </div>
-          <p className="mt-1 text-2xl font-bold tracking-tight text-ink">{value}</p>
-          {hint && <p className="truncate text-xs text-slategray">{hint}</p>}
+          <p className="mt-1 text-2xl font-bold tracking-tight text-[#0F172A]">{value}</p>
+          {hint && <p className="truncate text-xs text-[#64748B]">{hint}</p>}
         </div>
       ))}
     </div>

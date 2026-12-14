@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { bookingService, isBookingMockMode } from "@/services/bookingService";
+import CompletionConfirmations from "@/components/customer/CompletionConfirmations";
 import BookingCard from "@/components/booking/BookingCard";
 import Pagination from "@/components/booking/Pagination";
 import StateMessage from "@/components/booking/StateMessage";
@@ -22,6 +23,7 @@ const inputClass =
   "rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20";
 
 export default function CustomerBookingsPage() {
+  const [view, setView] = useState("bookings");
   const [tab, setTab] = useState("active");
   const [status, setStatus] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -89,6 +91,16 @@ export default function CustomerBookingsPage() {
   const hasFilters = Boolean(search || status);
 
   return (
+    <>
+      <nav className="mx-auto mb-4 flex max-w-5xl gap-2" aria-label="Booking views">
+        <button type="button" onClick={() => setView("bookings")} className="rounded-lg border px-3 py-2 text-sm font-semibold">
+          All bookings
+        </button>
+        <button type="button" onClick={() => setView("progress")} className="rounded-lg border px-3 py-2 text-sm font-semibold">
+          Service progress &amp; completion
+        </button>
+      </nav>
+      {view === "progress" ? <CompletionConfirmations /> : (
     <div className="mx-auto max-w-5xl">
       {/* Header */}
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -204,5 +216,7 @@ export default function CustomerBookingsPage() {
         />
       </section>
     </div>
+      )}
+    </>
   );
 }

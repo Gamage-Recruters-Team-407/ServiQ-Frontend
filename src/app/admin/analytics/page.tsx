@@ -33,6 +33,7 @@ type OverviewData = {
     _id: string;
     booking_reference: string;
     booking_status: string;
+    service_location?: { city?: string } | null;
     created_at: string;
   }[];
 };

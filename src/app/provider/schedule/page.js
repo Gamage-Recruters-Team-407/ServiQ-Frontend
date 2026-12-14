@@ -121,18 +121,8 @@ const save = async (body) => {
 
   return (
     <main className="min-h-screen bg-slategray-soft text-ink [color-scheme:light]">
-      <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:py-8">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="rounded-full bg-ecstasy-soft px-3 py-1 text-xs font-semibold text-christine-dark">Provider dashboard</span>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight">My Schedule</h1>
-            <p className="text-sm text-slategray">Pick a day on the calendar to mark when and where you are working.</p>
-          </div>
-          <button type="button" onClick={addFromHeader} disabled={disabled}
-            className="flex items-center gap-2 rounded-xl bg-christine-dark px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-christine/25 transition hover:-translate-y-0.5 hover:bg-christine disabled:opacity-50">
-            <Plus /> New schedule
-          </button>
-        </header>
+      <div className="mx-auto max-w-6xl space-y-5 px-4 py-3 sm:px-3 lg:py-2">
+       
 
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">

@@ -1,7 +1,6 @@
 
 import { redirect } from "next/navigation";
 import ServiceExplorer from "./[id]/page";
-import AISearchPanel from "@/components/ai/AISearchPanel";
 
 // Match homepage category links to service details.
 // These names match the existing ServiQ homepage links.
@@ -45,10 +44,5 @@ export default async function ServicesPage({ searchParams }) {
   // Show the complete existing Service Explorer.
   // This reuses the current service search, filters,
   // provider information and pricing interface.
-  return (
-    <>
-      <AISearchPanel />
-      <ServiceExplorer />
-    </>
-  );
+  return <ServiceExplorer />;
 }

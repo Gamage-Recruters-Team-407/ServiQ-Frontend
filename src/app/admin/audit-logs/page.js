@@ -27,6 +27,7 @@ const EVENT_TYPE_OPTIONS = [
   "AI Operational",
   "Performance and Availability"
 ];
+const PAYOUT_FILTER = "payouts";
 
 const OUTCOME_BADGE = {
   SUCCESS: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
@@ -125,8 +126,12 @@ export default function AdminAuditLogsPage() {
       const params = { page, limit: 20, sortOrder: "desc" };
       if (search.trim()) params.search = search.trim();
       if (actorId) params.actor_id = actorId;
-      if (resourceType) params.resource_type = resourceType;
-      if (eventType) params.event_type = eventType;
+      if (eventType === PAYOUT_FILTER) {
+        params.resource_type = "Payout";
+      } else {
+        if (resourceType) params.resource_type = resourceType;
+        if (eventType) params.event_type = eventType;
+      }
       if (outcome) params.outcome = outcome;
       if (classification && classification !== "all") params.classification = classification;
       if (startDate) params.startDate = startDate;
@@ -159,7 +164,7 @@ export default function AdminAuditLogsPage() {
     setPage(1);
     setSearch(searchInput.trim());
     setActorId(actorIdInput.trim());
-    setResourceType(resourceTypeInput.trim());
+    if (eventType !== PAYOUT_FILTER) setResourceType(resourceTypeInput.trim());
   }
 
   function handleDatePresetChange(nextPreset) {
@@ -255,7 +260,7 @@ export default function AdminAuditLogsPage() {
             </h1>
           </div>
           <p className="mt-1 text-sm text-[#64748B]">
-            Read-only security, administrative, and transactional audit trail (SRS §23.5, §31, NFR-AUD-001–004).
+            Review account changes, security events, and transaction activity.
           </p>
         </div>
 
@@ -339,7 +344,8 @@ export default function AdminAuditLogsPage() {
           <label className="grid gap-1 text-xs font-medium text-[#64748B]">
             Resource type
             <input
-              value={resourceTypeInput}
+              value={eventType === PAYOUT_FILTER ? "Payout" : resourceTypeInput}
+              disabled={eventType === PAYOUT_FILTER}
               onChange={(e) => setResourceTypeInput(e.target.value)}
               placeholder="e.g. Service"
               maxLength={60}
@@ -379,6 +385,7 @@ export default function AdminAuditLogsPage() {
               className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
             >
               <option value="">All Event Types</option>
+              <option value={PAYOUT_FILTER}>Payouts</option>
               {EVENT_TYPE_OPTIONS.map((type) => (
                 <option key={type} value={type}>
                   {type}
@@ -520,7 +527,7 @@ export default function AdminAuditLogsPage() {
                     pill: "bg-[#F1F5F9] text-[#64748B]",
                     dot: "bg-[#64748B]"
                   };
-                  const isRoutine = Boolean(log.is_routine_read);
+                  const isRoutine = log.is_routine_read || log.classification === "Routine AI Operation";
                   return (
                     <tr key={log._id} className="hover:bg-[#FFF7ED]/50">
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-[#64748B]">
@@ -536,7 +543,7 @@ export default function AdminAuditLogsPage() {
                                 : "bg-[#FFEDD5] text-[#EA580C]"
                             }`}
                           >
-                            {log.classification || (isRoutine ? "Routine Read" : "Significant Event")}
+                            {log.classification || (log.is_routine_read ? "Routine Read" : "Significant Event")}
                           </span>
                         </div>
                         <p className="mt-0.5 font-mono text-xs text-[#64748B]">{log.action}</p>
