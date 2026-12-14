@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Users,
   Wrench,
@@ -95,6 +96,12 @@ const formatLKR = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value || 0);
 
+const formatCityName = (city?: string | null): string => {
+  const trimmed = (city || "").trim();
+  if (!trimmed) return "-";
+  return trimmed.replace(/\b\w/g, (ch) => ch.toUpperCase());
+};
+
 const getStatusBadgeStyle = (status: string) => {
   switch (status) {
     case "Completed":
@@ -139,10 +146,16 @@ export function AnalyticsDashboard() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null);
+  const [hoveredStatusIdx, setHoveredStatusIdx] = useState<number | null>(null);
+  const [hoveredCategoryIdx, setHoveredCategoryIdx] = useState<number | null>(null);
+  const [hoveredUserRoleIdx, setHoveredUserRoleIdx] = useState<number | null>(null);
+  const [hoveredVerifIdx, setHoveredVerifIdx] = useState<number | null>(null);
 
-  useEffect(() => {
+  const selectTab = useCallback((tab: TabKey) => {
+    setActiveTab(tab);
     setExportMenuOpen(false);
-  }, [activeTab]);
+  }, []);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -167,6 +180,7 @@ export function AnalyticsDashboard() {
   const [financialReport, setFinancialReport] = useState<FinancialReportData | null>(null);
   const [operationalReport, setOperationalReport] = useState<OperationalReportData | null>(null);
   const requestIdRef = useRef(0);
+  const loadedTabsRef = useRef<Set<TabKey>>(new Set());
   const prefetchedKeyRef = useRef<string>("");
 
   const CACHE_STORAGE_KEY = "serviq_analytics_cache_v1";
@@ -224,6 +238,7 @@ export function AnalyticsDashboard() {
           adminService
             .getBookingReport({ ...params, page: 1, limit: RECENT_PAGE_SIZE })
             .then((res) => {
+              loadedTabsRef.current.add("Bookings");
               setBookingReport(res.data);
               writeCache(`Bookings:${filterSig}:p1`, res.data);
             })
@@ -235,6 +250,7 @@ export function AnalyticsDashboard() {
           adminService
             .getFinancialReport(params)
             .then((res) => {
+              loadedTabsRef.current.add("Revenue");
               setFinancialReport(res.data);
               writeCache(`Revenue:${filterSig}`, res.data);
             })
@@ -246,6 +262,7 @@ export function AnalyticsDashboard() {
           adminService
             .getOperationalReport(params)
             .then((res) => {
+              loadedTabsRef.current.add("Operations");
               setOperationalReport(res.data);
               writeCache(`Operations:${filterSig}`, res.data);
             })
@@ -257,6 +274,7 @@ export function AnalyticsDashboard() {
           adminService
             .getAnalyticsOverview(params)
             .then((res) => {
+              loadedTabsRef.current.add("Overview");
               setOverview(res.data);
               writeCache(`Overview:${filterSig}`, res.data);
             })
@@ -281,6 +299,7 @@ export function AnalyticsDashboard() {
         const cached = readCache(cacheKey);
         if (cached) {
           hydratedFromCache = true;
+          loadedTabsRef.current.add(activeTab);
           if (activeTab === "Overview") setOverview(cached as OverviewData);
           else if (activeTab === "Bookings") setBookingReport(cached as BookingReportData);
           else if (activeTab === "Revenue") setFinancialReport(cached as FinancialReportData);
@@ -297,6 +316,7 @@ export function AnalyticsDashboard() {
         if (activeTab === "Overview") {
           const res = await adminService.getAnalyticsOverview(requestParams);
           if (reqId !== requestIdRef.current) return;
+          loadedTabsRef.current.add("Overview");
           setOverview(res.data);
           writeCache(cacheKey, res.data);
         } else if (activeTab === "Bookings") {
@@ -306,16 +326,19 @@ export function AnalyticsDashboard() {
             limit: RECENT_PAGE_SIZE,
           });
           if (reqId !== requestIdRef.current) return;
+          loadedTabsRef.current.add("Bookings");
           setBookingReport(res.data);
           writeCache(cacheKey, res.data);
         } else if (activeTab === "Revenue") {
           const res = await adminService.getFinancialReport(requestParams);
           if (reqId !== requestIdRef.current) return;
+          loadedTabsRef.current.add("Revenue");
           setFinancialReport(res.data);
           writeCache(cacheKey, res.data);
         } else if (activeTab === "Operations") {
           const res = await adminService.getOperationalReport(requestParams);
           if (reqId !== requestIdRef.current) return;
+          loadedTabsRef.current.add("Operations");
           setOperationalReport(res.data);
           writeCache(cacheKey, res.data);
         }
@@ -336,19 +359,20 @@ export function AnalyticsDashboard() {
   );
 
   useEffect(() => {
-    const hasExistingData =
-      (activeTab === "Overview" && overview !== null) ||
-      (activeTab === "Bookings" && bookingReport !== null) ||
-      (activeTab === "Revenue" && financialReport !== null) ||
-      (activeTab === "Operations" && operationalReport !== null);
-
-    fetchTabData(hasExistingData, false);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      fetchTabData(loadedTabsRef.current.has(activeTab), false);
+    });
     const intervalId = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       fetchTabData(true, false);
     }, 30000);
-    return () => clearInterval(intervalId);
-  }, [fetchTabData]);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [activeTab, fetchTabData]);
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -989,13 +1013,22 @@ export function AnalyticsDashboard() {
     setPaymentStatus("");
   };
 
-  const statCards = [
-    { label: "Total Customers", value: overview?.kpis.totalUsers ?? 0, Icon: Users, description: "Registered customers", accent: "bg-indigo-50 text-indigo-600 border-indigo-100" },
-    { label: "Service Providers", value: overview?.kpis.totalProviders ?? 0, Icon: Wrench, description: "Registered professionals", accent: "bg-sky-50 text-sky-600 border-sky-100" },
-    { label: "Total Bookings", value: overview?.kpis.totalBookings ?? 0, Icon: Calendar, description: "Platform-wide bookings", accent: "bg-[#FFF7ED] text-[#F97316] border-[#FED7AA]" },
-    { label: "Total Revenue", value: formatLKR(overview?.kpis.totalRevenue ?? 0), Icon: Wallet, description: "Successful payments", accent: "bg-emerald-50 text-emerald-600 border-emerald-100" },
-    { label: "Commission", value: formatLKR(overview?.kpis.totalCommission ?? 0), Icon: Percent, description: "Platform commission", accent: "bg-amber-50 text-amber-600 border-amber-100" },
-    { label: "Open Disputes", value: overview?.kpis.openDisputes ?? 0, Icon: AlertTriangle, description: "Disputes requiring attention", accent: "bg-rose-50 text-rose-600 border-rose-100" },
+  const statCards: {
+    label: string;
+    value: string | number;
+    Icon: typeof Users;
+    description: string;
+    accent: string;
+    topBar: string;
+    href?: string;
+    targetTab?: TabKey;
+  }[] = [
+    { label: "Total Customers", value: overview?.kpis.totalUsers ?? 0, Icon: Users, description: "Registered customers", accent: "bg-indigo-50 text-indigo-600 border-indigo-200/80", topBar: "from-indigo-500 to-violet-400", href: "/admin/users" },
+    { label: "Service Providers", value: overview?.kpis.totalProviders ?? 0, Icon: Wrench, description: "Registered professionals", accent: "bg-sky-50 text-sky-600 border-sky-200/80", topBar: "from-sky-500 to-sky-400", href: "/admin/providers" },
+    { label: "Total Bookings", value: overview?.kpis.totalBookings ?? 0, Icon: Calendar, description: "Platform-wide bookings", accent: "bg-[#FFF7ED] text-[#EA580C] border-[#FED7AA]", topBar: "from-[#F97316] to-[#FB923C]", targetTab: "Bookings" },
+    { label: "Total Revenue", value: formatLKR(overview?.kpis.totalRevenue ?? 0), Icon: Wallet, description: "Successful payments", accent: "bg-emerald-50 text-emerald-700 border-emerald-200/80", topBar: "from-emerald-600 to-emerald-400", targetTab: "Revenue" },
+    { label: "Commission", value: formatLKR(overview?.kpis.totalCommission ?? 0), Icon: Percent, description: "Platform commission", accent: "bg-amber-50 text-amber-600 border-amber-200/80", topBar: "from-amber-500 to-amber-300", targetTab: "Revenue" },
+    { label: "Open Disputes", value: overview?.kpis.openDisputes ?? 0, Icon: AlertTriangle, description: "Disputes requiring attention", accent: "bg-rose-50 text-rose-600 border-rose-200/80", topBar: "from-rose-500 to-rose-400", targetTab: "Operations" },
   ];
 
   return (
@@ -1095,12 +1128,14 @@ export function AnalyticsDashboard() {
 
       {/* Tabs & SRS Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[#E2E8F0] pb-3">
-        <div className="flex items-center gap-6">
+        <div role="tablist" aria-label="Analytics sections" className="flex items-center gap-6">
           {tabs.map((tab) => (
             <button
               key={tab}
               type="button"
-              onClick={() => setActiveTab(tab)}
+              role="tab"
+              aria-selected={activeTab === tab}
+              onClick={() => selectTab(tab)}
               className={`pb-2 text-sm font-semibold transition-colors cursor-pointer ${
                 activeTab === tab
                   ? "text-[#F97316] border-b-2 border-[#F97316]"
@@ -1154,161 +1189,351 @@ export function AnalyticsDashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {statCards.map((card) => {
                   const IconComponent = card.Icon;
+                  const isClickable = Boolean(card.href || card.targetTab);
+                  const cardInner = (
+                    <div className="relative overflow-hidden h-full bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 group-hover:border-[#FED7AA] group-hover:border-b-[#FDBA74] rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] group-hover:shadow-[0_16px_28px_-8px_rgba(249,115,22,0.18),inset_0_1px_0_rgba(255,255,255,1)] group-hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between">
+                      <div className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${card.topBar}`} />
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                            {card.label}
+                          </p>
+                          <p className="mt-2 text-2xl sm:text-[26px] font-extrabold text-[#0F172A] tabular-nums tracking-tight leading-none">
+                            {typeof card.value === "number" ? card.value.toLocaleString() : card.value}
+                          </p>
+                        </div>
+                        <span
+                          className={`w-10 h-10 rounded-xl border shadow-xs flex items-center justify-center shrink-0 ${card.accent}`}
+                        >
+                          <IconComponent className="w-[18px] h-[18px]" />
+                        </span>
+                      </div>
+                      <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
+                        <span className="text-[#64748B] truncate">{card.description}</span>
+                        {isClickable && (
+                          <span className="font-semibold text-[#94A3B8] group-hover:text-[#F97316] transition-colors shrink-0">
+                            View →
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+
+                  if (card.href) {
+                    return (
+                      <Link key={card.label} href={card.href} className="block group h-full cursor-pointer">
+                        {cardInner}
+                      </Link>
+                    );
+                  }
+
                   return (
                     <div
                       key={card.label}
-                      className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
+                      role={isClickable ? "button" : undefined}
+                      tabIndex={isClickable ? 0 : undefined}
+                      onClick={card.targetTab ? () => selectTab(card.targetTab!) : undefined}
+                      onKeyDown={
+                        card.targetTab
+                          ? (e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                selectTab(card.targetTab!);
+                              }
+                            }
+                          : undefined
+                      }
+                      className={`group h-full ${isClickable ? "cursor-pointer" : ""}`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-[#64748B]">{card.label}</span>
-                        <span className={`w-9 h-9 rounded-xl border flex items-center justify-center ${card.accent}`}>
-                          <IconComponent className="w-4 h-4" />
-                        </span>
-                      </div>
-                      <div className="mt-3">
-                        <p className="text-2xl font-bold text-[#0F172A] tabular-nums">
-                          {typeof card.value === "number" ? card.value.toLocaleString() : card.value}
-                        </p>
-                        <p className="text-xs text-[#64748B] mt-1">{card.description}</p>
-                      </div>
+                      {cardInner}
                     </div>
                   );
                 })}
               </div>
 
-              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm">
-                <div className="flex items-center justify-between gap-3 mb-4">
-                  <div>
-                    <h2 className="text-base font-bold text-[#0F172A]">Booking Volume Trend</h2>
-                    <p className="text-xs text-[#64748B]">Platform-wide booking activity trend</p>
-                  </div>
-                  <select
-                    value={period}
-                    onChange={(e) => setPeriod(e.target.value)}
-                    aria-label="Select booking volume period"
-                    className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
-                  >
-                    <option value="7d">7 days</option>
-                    <option value="30d">30 days</option>
-                    <option value="90d">90 days</option>
-                    <option value="1y">1 year</option>
-                  </select>
-                </div>
-                {overview.monthlyTrend.length === 0 ? (
-                  <p className="text-sm text-[#64748B] py-8 text-center">No booking trend data for this period.</p>
-                ) : (
-                  (() => {
-                    const trend = overview.monthlyTrend;
-                    const width = 800;
-                    const height = 200;
-                    const padX = 36;
-                    const padTop = 24;
-                    const padBottom = 30;
-                    const plotW = width - padX * 2;
-                    const plotH = height - padTop - padBottom;
+              {(() => {
+                const trend = overview.monthlyTrend || [];
+                const totalTrendBookings = trend.reduce((sum, item) => sum + Number(item.value || 0), 0);
+                const avgPerPoint = trend.length ? Math.round((totalTrendBookings / trend.length) * 10) / 10 : 0;
+                const peakPoint = trend.reduce(
+                  (best, item) =>
+                    Number(item.value || 0) > best.value
+                      ? { label: item.month, value: Number(item.value || 0) }
+                      : best,
+                  { label: "-", value: 0 }
+                );
+                const periodOptions = [
+                  { value: "7d", short: "7D", label: "last 7 days" },
+                  { value: "30d", short: "30D", label: "last 30 days" },
+                  { value: "90d", short: "90D", label: "last 90 days" },
+                  { value: "1y", short: "1Y", label: "last 12 months" },
+                ];
+                const activePeriodLabel =
+                  periodOptions.find((p) => p.value === period)?.label || "selected period";
 
-                    const points = trend.map((item, idx) => {
-                      const x =
-                        trend.length === 1
-                          ? padX + plotW / 2
-                          : padX + (idx / (trend.length - 1)) * plotW;
-                      const y = padTop + plotH - (item.value / maxChartValue) * plotH;
-                      return { ...item, x, y };
-                    });
-
-                    const linePath = points
-                      .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
-                      .join(" ");
-
-                    const areaPath =
-                      points.length > 1
-                        ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
-                        : "";
-
-                    return (
-                      <div className="w-full overflow-x-auto">
-                        <svg
-                          viewBox={`0 0 ${width} ${height}`}
-                          className="w-full h-56 min-w-[520px]"
-                          role="img"
-                          aria-label="Monthly Booking Volume Line Chart"
-                        >
-                          <defs>
-                            <linearGradient id="bookingAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#F97316" stopOpacity="0.22" />
-                              <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
-                            </linearGradient>
-                          </defs>
-
-                          {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                            const y = padTop + plotH * (1 - ratio);
-                            return (
-                              <line
-                                key={ratio}
-                                x1={padX}
-                                y1={y}
-                                x2={width - padX}
-                                y2={y}
-                                stroke="#E2E8F0"
-                                strokeDasharray="4 4"
-                                strokeWidth="1"
-                              />
-                            );
-                          })}
-
-                          {areaPath && <path d={areaPath} fill="url(#bookingAreaGrad)" />}
-
-                          {points.length > 1 && (
-                            <path
-                              d={linePath}
-                              fill="none"
-                              stroke="#F97316"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          )}
-
-                          {points.map((p) => (
-                            <g key={p.month}>
-                              <circle
-                                cx={p.x}
-                                cy={p.y}
-                                r="5"
-                                fill="#FFFFFF"
-                                stroke="#F97316"
-                                strokeWidth="2.5"
-                              />
-                              <text
-                                x={p.x}
-                                y={p.y - 11}
-                                textAnchor="middle"
-                                className="fill-[#0F172A] text-[11px] font-semibold"
-                              >
-                                {p.value}
-                              </text>
-                              <text
-                                x={p.x}
-                                y={height - 8}
-                                textAnchor="middle"
-                                className="fill-[#64748B] text-[11px]"
-                              >
-                                {p.month}
-                              </text>
-                            </g>
-                          ))}
-                        </svg>
+                return (
+                  <div className="bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]">
+                    <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-base font-bold text-[#0F172A]">Booking Volume Trend</h2>
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] tabular-nums">
+                            {totalTrendBookings.toLocaleString()} {totalTrendBookings === 1 ? "booking" : "bookings"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#64748B] mt-0.5">
+                          Platform-wide bookings received over the {activePeriodLabel}
+                        </p>
                       </div>
-                    );
-                  })()
-                )}
-              </div>
 
-              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm overflow-x-auto">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                      <div
+                        role="group"
+                        aria-label="Select booking volume period"
+                        className="inline-flex items-center p-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
+                      >
+                        {periodOptions.map((opt) => {
+                          const active = period === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => {
+                                setHoveredTrendIdx(null);
+                                setPeriod(opt.value);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                active
+                                  ? "bg-[#F97316] text-white shadow-xs"
+                                  : "text-[#64748B] hover:text-[#0F172A]"
+                              }`}
+                            >
+                              {opt.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {trend.length === 0 ? (
+                      <div className="py-12 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                        <Calendar className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
+                        <p className="text-sm font-semibold text-[#0F172A]">No booking trend data for this period</p>
+                        <p className="text-xs text-[#64748B] mt-1">Try switching to a wider date range above.</p>
+                      </div>
+                    ) : (
+                      (() => {
+                        const width = 800;
+                        const height = 215;
+                        const padLeft = 42;
+                        const padRight = 24;
+                        const padTop = 32;
+                        const padBottom = 30;
+                        const plotW = width - padLeft - padRight;
+                        const plotH = height - padTop - padBottom;
+                        const maxV = Math.max(maxChartValue, 1);
+                        const yTicks = Array.from(new Set([0, Math.ceil(maxV / 2), maxV]));
+
+                        const points = trend.map((item, idx) => {
+                          const x =
+                            trend.length === 1
+                              ? padLeft + plotW / 2
+                              : padLeft + (idx / (trend.length - 1)) * plotW;
+                          const y = padTop + plotH - (Number(item.value || 0) / maxV) * plotH;
+                          return { ...item, x, y };
+                        });
+
+                        const linePath = points
+                          .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+                          .join(" ");
+
+                        const areaPath =
+                          points.length > 1
+                            ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
+                            : "";
+
+                        const activePt =
+                          hoveredTrendIdx !== null && points[hoveredTrendIdx] ? points[hoveredTrendIdx] : null;
+
+                        return (
+                          <div>
+                            <div className="w-full overflow-x-auto">
+                              <svg
+                                viewBox={`0 0 ${width} ${height}`}
+                                className="w-full h-56 min-w-[520px] overflow-visible"
+                                role="img"
+                                aria-label="Booking Volume Line Chart"
+                                onMouseLeave={() => setHoveredTrendIdx(null)}
+                              >
+                                <defs>
+                                  <linearGradient id="bookingAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#F97316" stopOpacity="0.24" />
+                                    <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
+                                  </linearGradient>
+                                </defs>
+
+                                {yTicks.map((tick) => {
+                                  const y = padTop + plotH - (tick / maxV) * plotH;
+                                  return (
+                                    <g key={tick}>
+                                      <line
+                                        x1={padLeft}
+                                        y1={y}
+                                        x2={width - padRight}
+                                        y2={y}
+                                        stroke={tick === 0 ? "#E2E8F0" : "#F1F5F9"}
+                                        strokeDasharray={tick === 0 ? undefined : "4 4"}
+                                        strokeWidth="1"
+                                      />
+                                      <text
+                                        x={padLeft - 10}
+                                        y={y + 3.5}
+                                        textAnchor="end"
+                                        fontSize="10"
+                                        fontWeight="600"
+                                        fill="#94A3B8"
+                                      >
+                                        {tick}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+
+                                {areaPath && <path d={areaPath} fill="url(#bookingAreaGrad)" />}
+
+                                {points.length > 1 && (
+                                  <path
+                                    d={linePath}
+                                    fill="none"
+                                    stroke="#F97316"
+                                    strokeWidth="2.75"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                )}
+
+                                {activePt && (
+                                  <line
+                                    x1={activePt.x}
+                                    y1={padTop}
+                                    x2={activePt.x}
+                                    y2={padTop + plotH}
+                                    stroke="#FDBA74"
+                                    strokeWidth="1.25"
+                                    strokeDasharray="3 3"
+                                  />
+                                )}
+
+                                {points.map((p, idx) => {
+                                  const isHovered = hoveredTrendIdx === idx;
+                                  return (
+                                    <g
+                                      key={p.month}
+                                      className="cursor-pointer"
+                                      onMouseEnter={() => setHoveredTrendIdx(idx)}
+                                    >
+                                      <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                                      {isHovered && (
+                                        <circle cx={p.x} cy={p.y} r="8" fill="#F97316" fillOpacity="0.18" />
+                                      )}
+                                      <circle
+                                        cx={p.x}
+                                        cy={p.y}
+                                        r={isHovered ? "5.5" : "4.5"}
+                                        fill="#FFFFFF"
+                                        stroke="#F97316"
+                                        strokeWidth="2.5"
+                                      />
+                                      {!isHovered && (
+                                        <text
+                                          x={p.x}
+                                          y={p.y - 10}
+                                          textAnchor="middle"
+                                          fontSize="10.5"
+                                          fontWeight="700"
+                                          fill="#0F172A"
+                                        >
+                                          {p.value}
+                                        </text>
+                                      )}
+                                      <text
+                                        x={p.x}
+                                        y={height - 8}
+                                        textAnchor="middle"
+                                        fontSize="10.5"
+                                        fontWeight={isHovered ? "700" : "500"}
+                                        fill={isHovered ? "#0F172A" : "#64748B"}
+                                      >
+                                        {p.month}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+
+                                {activePt && (() => {
+                                  const tipW = 122;
+                                  const tipH = 24;
+                                  const tipX = Math.min(Math.max(activePt.x - tipW / 2, padLeft), width - padRight - tipW);
+                                  const tipY = Math.max(activePt.y - 34, 2);
+                                  return (
+                                    <g pointerEvents="none">
+                                      <rect x={tipX} y={tipY} width={tipW} height={tipH} rx="6" fill="#0F172A" />
+                                      <text
+                                        x={tipX + tipW / 2}
+                                        y={tipY + 15.5}
+                                        textAnchor="middle"
+                                        fontSize="10"
+                                        fontWeight="600"
+                                        fill="#FFFFFF"
+                                      >
+                                        {activePt.month}: {activePt.value} {activePt.value === 1 ? "booking" : "bookings"}
+                                      </text>
+                                    </g>
+                                  );
+                                })()}
+                              </svg>
+                            </div>
+
+                            <div className="mt-3 pt-3 border-t border-[#F1F5F9] grid grid-cols-3 gap-2 text-xs">
+                              <div>
+                                <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                  Active {period === "90d" || period === "1y" ? "Months" : "Days"}
+                                </span>
+                                <strong className="text-[#0F172A] text-sm tabular-nums">{trend.length}</strong>
+                              </div>
+                              <div className="text-center">
+                                <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                  Avg / Point
+                                </span>
+                                <strong className="text-[#0F172A] text-sm tabular-nums">{avgPerPoint}</strong>
+                              </div>
+                              <div className="text-right">
+                                <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                  Peak Activity
+                                </span>
+                                <strong className="text-[#0F172A] text-sm tabular-nums">
+                                  {peakPoint.label} ({peakPoint.value})
+                                </strong>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="relative overflow-hidden bg-gradient-to-b from-white to-[#FAFBFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-6 shadow-[0_8px_22px_-12px_rgba(15,23,42,0.14),0_2px_6px_-2px_rgba(15,23,42,0.06)]">
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#F97316] to-[#FB923C]" />
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
                   <div>
-                    <h2 className="text-base font-bold text-[#0F172A]">Recent Bookings</h2>
-                    <p className="text-xs text-[#64748B]">Latest marketplace service bookings</p>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-base font-bold text-[#0F172A]">Recent Bookings</h2>
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold text-[#EA580C] bg-[#FFF7ED] border border-[#FED7AA] tabular-nums">
+                        {overview.recentBookings.length}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#64748B] mt-0.5">Latest marketplace service bookings</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
@@ -1320,7 +1545,7 @@ export function AnalyticsDashboard() {
                       }}
                       placeholder="Search reference or city..."
                       aria-label="Search recent bookings"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] w-56"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 w-56 transition-colors"
                     />
                     <input
                       type="date"
@@ -1330,7 +1555,7 @@ export function AnalyticsDashboard() {
                         setRecentPage(1);
                       }}
                       aria-label="Filter recent bookings by created date"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 cursor-pointer transition-colors"
                     />
                     {recentDate && (
                       <button
@@ -1339,7 +1564,7 @@ export function AnalyticsDashboard() {
                           setRecentDate("");
                           setRecentPage(1);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-medium text-[#64748B] hover:text-[#0F172A]"
+                        className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer transition-colors"
                       >
                         Clear
                       </button>
@@ -1351,7 +1576,7 @@ export function AnalyticsDashboard() {
                         setRecentPage(1);
                       }}
                       aria-label="Filter recent bookings by status"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 cursor-pointer transition-colors"
                     >
                       <option value="">All Statuses</option>
                       {BOOKING_STATUS_OPTIONS.filter(Boolean).map((status) => (
@@ -1398,63 +1623,70 @@ export function AnalyticsDashboard() {
 
                     return (
                       <>
-                        <table className="w-full text-sm text-left">
-                          <thead>
-                            <tr className="text-xs font-semibold uppercase tracking-wider text-[#64748B] border-b border-[#E2E8F0]">
-                              <th className="py-3 pr-4">Booking Reference</th>
-                              <th className="py-3 pr-4">City</th>
-                              <th className="py-3 pr-4">Date</th>
-                              <th className="py-3">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {pagedBookings.map((b) => (
-                              <tr key={b._id} className="border-b border-[#F1F5F9] last:border-0 hover:bg-[#FFF7ED]/50">
-                                <td className="py-3 pr-4 font-semibold text-[#0F172A]">{b.booking_reference}</td>
-                                <td className="py-3 pr-4 text-[#0F172A]">
-                                  {typeof b.service_location === "object" && b.service_location !== null
-                                    ? b.service_location.city || "-"
-                                    : "-"}
-                                </td>
-                                <td className="py-3 pr-4 text-[#64748B]">
-                                  {b.created_at ? new Date(b.created_at).toLocaleDateString() : "-"}
-                                </td>
-                                <td className="py-3">
-                                  <span
-                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadgeStyle(
-                                      b.booking_status
-                                    )}`}
-                                  >
-                                    {b.booking_status}
-                                  </span>
-                                </td>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm text-left border-collapse">
+                            <thead>
+                              <tr className="bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#64748B] border-y border-[#E2E8F0]">
+                                <th className="py-2.5 px-3">Booking Reference</th>
+                                <th className="py-2.5 px-3">City</th>
+                                <th className="py-2.5 px-3">Date</th>
+                                <th className="py-2.5 px-3 text-right">Status</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-[#F1F5F9]">
+                              {pagedBookings.map((b) => (
+                                <tr key={b._id} className="hover:bg-[#FFF7ED]/60 transition-colors">
+                                  <td className="py-3 px-3 font-mono text-[13px] font-semibold text-[#0F172A] whitespace-nowrap">
+                                    {b.booking_reference}
+                                  </td>
+                                  <td className="py-3 px-3 text-[#475569]">
+                                    {formatCityName(
+                                      typeof b.service_location === "object" && b.service_location !== null
+                                        ? b.service_location.city
+                                        : null
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3 text-[#64748B] tabular-nums whitespace-nowrap">
+                                    {b.created_at ? new Date(b.created_at).toLocaleDateString() : "-"}
+                                  </td>
+                                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadgeStyle(
+                                        b.booking_status
+                                      )}`}
+                                    >
+                                      {b.booking_status}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
 
                         {totalRecent > RECENT_PAGE_SIZE && (
-                          <div className="flex items-center justify-between pt-4 mt-2 border-t border-[#E2E8F0] text-xs text-[#64748B]">
-                            <span>
-                              Showing {startIdx + 1}–{Math.min(startIdx + RECENT_PAGE_SIZE, totalRecent)} of {totalRecent}
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-2 border-t border-[#E2E8F0] text-xs text-[#64748B]">
+                            <span className="tabular-nums">
+                              Showing <strong className="font-semibold text-[#0F172A]">{startIdx + 1}–{Math.min(startIdx + RECENT_PAGE_SIZE, totalRecent)}</strong> of{" "}
+                              <strong className="font-semibold text-[#0F172A]">{totalRecent}</strong>
                             </span>
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => setRecentPage((p) => Math.max(1, p - 1))}
                                 disabled={safePage <= 1}
-                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium disabled:opacity-40 hover:bg-[#FFF7ED]"
+                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] border-b-2 border-b-[#CBD5E1] bg-white text-[#0F172A] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-[#FFF7ED] enabled:hover:border-[#FDBA74] transition-colors"
                               >
                                 Prev
                               </button>
-                              <span className="font-medium text-[#0F172A]">
+                              <span className="font-semibold text-[#0F172A] tabular-nums px-1">
                                 Page {safePage} of {totalRecentPages}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => setRecentPage((p) => Math.min(totalRecentPages, p + 1))}
                                 disabled={safePage >= totalRecentPages}
-                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium disabled:opacity-40 hover:bg-[#FFF7ED]"
+                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] border-b-2 border-b-[#CBD5E1] bg-white text-[#0F172A] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-[#FFF7ED] enabled:hover:border-[#FDBA74] transition-colors"
                               >
                                 Next
                               </button>
@@ -1465,12 +1697,14 @@ export function AnalyticsDashboard() {
                     );
                   })()
                 )}
-                <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
-                  <span className="text-[#64748B]">Need full history, category breakdown, or more records?</span>
+                <div className="mt-4 pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="font-medium text-[#475569]">
+                    Need full history, category breakdown, or more records?
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("Bookings")}
-                    className="px-4 py-2 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#F97316] hover:bg-[#F97316] hover:text-white transition-colors"
+                    onClick={() => selectTab("Bookings")}
+                    className="px-4 py-2 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] border-b-2 border-b-[#FDBA74] text-xs font-semibold text-[#EA580C] hover:bg-[#F97316] hover:text-white hover:border-[#EA580C] cursor-pointer transition-all"
                   >
                     View all booking records →
                   </button>
@@ -1478,42 +1712,70 @@ export function AnalyticsDashboard() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
-                      <Wallet className="w-5 h-5" />
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-bold text-[#0F172A]">Financials &amp; Revenue</h3>
-                      <p className="text-xs text-[#64748B]">Payments, commissions, provider earnings &amp; payouts</p>
+                <div className="group h-full">
+                  <div className="relative overflow-hidden h-full bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 group-hover:border-[#FED7AA] group-hover:border-b-[#FDBA74] rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] group-hover:shadow-[0_14px_26px_-8px_rgba(249,115,22,0.16)] group-hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-emerald-600 to-emerald-400" />
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-xs flex items-center justify-center shrink-0">
+                        <Wallet className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-bold text-[#0F172A]">Financials &amp; Revenue</h3>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                            {formatLKR(overview.kpis.totalRevenue ?? 0)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#64748B] mt-0.5 truncate">
+                          Payments, commissions, earnings &amp; payouts
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => selectTab("Revenue")}
+                      className="px-3.5 py-2 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#F97316] hover:bg-[#F97316] hover:text-white transition-colors shrink-0 cursor-pointer self-start sm:self-center"
+                    >
+                      Revenue reports →
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("Revenue")}
-                    className="px-4 py-2 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#F97316] hover:bg-[#F97316] hover:text-white transition-colors"
-                  >
-                    View full revenue reports →
-                  </button>
                 </div>
 
-                <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <span className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-5 h-5" />
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-bold text-[#0F172A]">Platform Operations</h3>
-                      <p className="text-xs text-[#64748B]">User roles, provider verifications, ratings &amp; disputes</p>
+                <div className="group h-full">
+                  <div className="relative overflow-hidden h-full bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 group-hover:border-[#FED7AA] group-hover:border-b-[#FDBA74] rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] group-hover:shadow-[0_14px_26px_-8px_rgba(249,115,22,0.16)] group-hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500 to-violet-400" />
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200/80 shadow-xs flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-bold text-[#0F172A]">Platform Operations</h3>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border tabular-nums ${
+                              (overview.kpis.openDisputes ?? 0) > 0
+                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            }`}
+                          >
+                            {(overview.kpis.openDisputes ?? 0) > 0
+                              ? `${overview.kpis.openDisputes} open ${overview.kpis.openDisputes === 1 ? "dispute" : "disputes"}`
+                              : "All clear"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#64748B] mt-0.5 truncate">
+                          User roles, verifications, ratings &amp; disputes
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => selectTab("Operations")}
+                      className="px-3.5 py-2 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#F97316] hover:bg-[#F97316] hover:text-white transition-colors shrink-0 cursor-pointer self-start sm:self-center"
+                    >
+                      Operations →
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("Operations")}
-                    className="px-4 py-2 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#F97316] hover:bg-[#F97316] hover:text-white transition-colors"
-                  >
-                    View operational reports →
-                  </button>
                 </div>
               </div>
             </>
@@ -1522,276 +1784,548 @@ export function AnalyticsDashboard() {
           {/* BOOKINGS TAB */}
           {activeTab === "Bookings" && bookingReport && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-bold text-[#0F172A]">Booking Status Breakdown</h2>
-                      <p className="text-xs text-[#64748B]">Distribution across all statuses</p>
-                    </div>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                      {bookingReport.pagination.total} total
-                    </span>
-                  </div>
-                  {bookingReport.statusBreakdown.length === 0 ? (
-                    <p className="text-sm text-[#64748B] py-4 text-center">No data available.</p>
-                  ) : (
-                    (() => {
-                      const total = Math.max(bookingReport.pagination.total, 1);
-                      const getColor = (status: string) =>
-                        status === "Completed"
-                          ? "#10B981"
-                          : status === "Cancelled" || status === "Rejected"
-                          ? "#F43F5E"
-                          : status === "Confirmed" || status === "Accepted"
-                          ? "#0EA5E9"
-                          : "#F97316";
-                      let acc = 0;
-                      const stops = bookingReport.statusBreakdown.map((item) => {
-                        const start = acc;
-                        const pct = (item.count / total) * 100;
-                        acc += pct;
-                        return `${getColor(item.status)} ${start}% ${acc}%`;
-                      });
+              {(() => {
+                const statusColorMap: Record<string, { color: string; depth: string }> = {
+                  Completed: { color: "#10B981", depth: "#047857" },
+                  Cancelled: { color: "#F43F5E", depth: "#BE123C" },
+                  Confirmed: { color: "#0EA5E9", depth: "#0369A1" },
+                  Rejected: { color: "#DC2626", depth: "#991B1B" },
+                  "In Progress": { color: "#8B5CF6", depth: "#6D28D9" },
+                  Accepted: { color: "#6366F1", depth: "#4338CA" },
+                  Requested: { color: "#F59E0B", depth: "#B45309" },
+                };
+                const categoryPalette = [
+                  { color: "#F97316", depth: "#C2410C" },
+                  { color: "#0EA5E9", depth: "#0369A1" },
+                  { color: "#10B981", depth: "#047857" },
+                  { color: "#8B5CF6", depth: "#6D28D9" },
+                  { color: "#F59E0B", depth: "#B45309" },
+                  { color: "#EC4899", depth: "#BE185D" },
+                ];
+
+                const donutCards = [
+                  {
+                    id: "status",
+                    title: "Booking Status Breakdown",
+                    subtitle: "Distribution across all statuses",
+                    hoveredIdx: hoveredStatusIdx,
+                    setHoveredIdx: setHoveredStatusIdx,
+                    items: (bookingReport.statusBreakdown || []).map((item) => {
+                      const pair = statusColorMap[item.status] || { color: "#64748B", depth: "#334155" };
+                      return { label: item.status, count: Number(item.count || 0), color: pair.color, depth: pair.depth };
+                    }),
+                  },
+                  {
+                    id: "category",
+                    title: "Bookings by Category",
+                    subtitle: "Distribution across service categories",
+                    hoveredIdx: hoveredCategoryIdx,
+                    setHoveredIdx: setHoveredCategoryIdx,
+                    items: (bookingReport.categoryBreakdown || []).map((item, idx) => {
+                      const pair = categoryPalette[idx % categoryPalette.length];
+                      return { label: item.category, count: Number(item.count || 0), color: pair.color, depth: pair.depth };
+                    }),
+                  },
+                ];
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {donutCards.map((card) => {
+                      const rawTotal = card.items.reduce((sum, s) => sum + s.count, 0);
+                      const displayTotal = bookingReport.pagination.total || rawTotal;
+                      const safeTotal = Math.max(displayTotal, 1);
+                      const r = 52;
+                      const cx = 72;
+                      const cy = 72;
+                      const circ = 2 * Math.PI * r;
+                      const nonZeroCount = card.items.filter((s) => s.count > 0).length;
+                      const gap = nonZeroCount > 1 ? 3 : 0;
+
+                      const slices = card.items.reduce<{
+                        items: Array<{
+                          label: string;
+                          count: number;
+                          color: string;
+                          depth: string;
+                          pct: number;
+                          visibleLen: number;
+                          offset: number;
+                        }>;
+                        cursor: number;
+                      }>(
+                        (acc, s) => {
+                          const ratio = displayTotal > 0 ? s.count / safeTotal : 0;
+                          const pct = Math.round(ratio * 1000) / 10;
+                          const segLen = ratio * circ;
+                          const visibleLen = segLen > 0 ? Math.max(segLen - gap, 2) : 0;
+                          acc.items.push({ ...s, pct, visibleLen, offset: -acc.cursor });
+                          acc.cursor += segLen;
+                          return acc;
+                        },
+                        { items: [], cursor: 0 }
+                      ).items;
+
+                      const activeSlice =
+                        card.hoveredIdx !== null && slices[card.hoveredIdx] ? slices[card.hoveredIdx] : null;
+
                       return (
-                        <div className="pt-2 flex flex-wrap items-center gap-5">
-                          <div
-                            className="relative w-24 h-24 rounded-full shrink-0 shadow-sm flex items-center justify-center"
-                            style={{ background: `conic-gradient(${stops.join(", ")})` }}
-                            role="img"
-                            aria-label="Booking Status Breakdown Pie Chart"
-                          >
-                            <div className="w-14 h-14 rounded-full bg-white flex flex-col items-center justify-center shadow-inner">
-                              <span className="text-sm font-bold text-[#0F172A] leading-none">
-                                {bookingReport.pagination.total}
-                              </span>
-                              <span className="text-[9px] text-[#64748B] mt-0.5">bookings</span>
+                        <div
+                          key={card.id}
+                          className="bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] flex flex-col"
+                        >
+                          <div className="flex items-start justify-between gap-3 mb-4">
+                            <div>
+                              <h2 className="text-base font-bold text-[#0F172A]">{card.title}</h2>
+                              <p className="text-xs text-[#64748B] mt-0.5">{card.subtitle}</p>
+                            </div>
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-[#475569] border border-[#E2E8F0] tabular-nums shrink-0">
+                              {displayTotal.toLocaleString()} total
+                            </span>
+                          </div>
+
+                          {slices.length === 0 ? (
+                            <div className="py-10 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                              <p className="text-xs font-semibold text-[#0F172A]">No data available</p>
+                            </div>
+                          ) : (
+                            <div
+                              className="flex-1 flex flex-col xl:flex-row items-center gap-5"
+                              onMouseLeave={() => card.setHoveredIdx(null)}
+                            >
+                              {/* 3D Tactile SVG Donut Chart */}
+                              <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                                <svg
+                                  viewBox="0 0 144 150"
+                                  className="w-full h-full overflow-visible drop-shadow-[0_10px_14px_rgba(15,23,42,0.16)]"
+                                  role="img"
+                                  aria-label={`${card.title} Pie Chart`}
+                                >
+                                  <defs>
+                                    <linearGradient id={`sheen-${card.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                                      <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.4" />
+                                      <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0" />
+                                    </linearGradient>
+                                  </defs>
+
+                                  {/* 3D Extruded Base Track */}
+                                  <circle cx={cx} cy={cy + 5} r={r} fill="none" stroke="#CBD5E1" strokeWidth="18" />
+
+                                  {/* 3D Extruded Slice Walls */}
+                                  {displayTotal > 0 &&
+                                    slices.map((slice, idx) => {
+                                      if (slice.visibleLen <= 0) return null;
+                                      const isHovered = card.hoveredIdx === idx;
+                                      const isDimmed = card.hoveredIdx !== null && !isHovered;
+                                      return (
+                                        <circle
+                                          key={`${slice.label}-depth`}
+                                          cx={cx}
+                                          cy={cy + 5}
+                                          r={r}
+                                          fill="none"
+                                          stroke={slice.depth}
+                                          strokeWidth={isHovered ? "21" : "18"}
+                                          strokeDasharray={`${slice.visibleLen} ${circ}`}
+                                          strokeDashoffset={slice.offset}
+                                          strokeLinecap="butt"
+                                          transform={`rotate(-90 ${cx} ${cy + 5})`}
+                                          className="pointer-events-none transition-all duration-200"
+                                          style={{ opacity: isDimmed ? 0.35 : 0.95 }}
+                                        />
+                                      );
+                                    })}
+
+                                  {/* Top Surface Track */}
+                                  <circle cx={cx} cy={cy} r={r} fill="none" stroke="#F1F5F9" strokeWidth="18" />
+
+                                  {/* Top Interactive Slices */}
+                                  {displayTotal > 0 &&
+                                    slices.map((slice, idx) => {
+                                      if (slice.visibleLen <= 0) return null;
+                                      const isHovered = card.hoveredIdx === idx;
+                                      const isDimmed = card.hoveredIdx !== null && !isHovered;
+                                      return (
+                                        <circle
+                                          key={slice.label}
+                                          cx={cx}
+                                          cy={cy}
+                                          r={r}
+                                          fill="none"
+                                          stroke={slice.color}
+                                          strokeWidth={isHovered ? "21" : "18"}
+                                          strokeDasharray={`${slice.visibleLen} ${circ}`}
+                                          strokeDashoffset={slice.offset}
+                                          strokeLinecap="butt"
+                                          transform={`rotate(-90 ${cx} ${cy})`}
+                                          className="cursor-pointer transition-all duration-200"
+                                          style={{ opacity: isDimmed ? 0.4 : 1 }}
+                                          onMouseEnter={() => card.setHoveredIdx(idx)}
+                                        />
+                                      );
+                                    })}
+
+                                  {/* Top Specular Highlight Rim */}
+                                  {displayTotal > 0 && (
+                                    <circle
+                                      cx={cx}
+                                      cy={cy}
+                                      r={r + 5}
+                                      fill="none"
+                                      stroke={`url(#sheen-${card.id})`}
+                                      strokeWidth="3"
+                                      className="pointer-events-none"
+                                    />
+                                  )}
+                                </svg>
+
+                                {/* Recessed 3D Inner Center Disc */}
+                                <div className="absolute w-[78px] h-[78px] -translate-y-0.5 rounded-full bg-gradient-to-b from-[#F8FAFC] to-white border border-white shadow-[inset_0_2px_6px_rgba(15,23,42,0.08)] flex flex-col items-center justify-center text-center pointer-events-none px-1.5">
+                                  {activeSlice ? (
+                                    <>
+                                      <span className="text-[9px] font-semibold uppercase tracking-wider text-[#64748B] leading-tight line-clamp-1 w-full">
+                                        {activeSlice.label}
+                                      </span>
+                                      <span className="text-sm font-extrabold text-[#0F172A] tabular-nums leading-tight mt-0.5">
+                                        {activeSlice.pct}%
+                                      </span>
+                                      <span className="text-[9px] font-semibold text-[#64748B] tabular-nums leading-none mt-0.5">
+                                        {activeSlice.count} {activeSlice.count === 1 ? "job" : "jobs"}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="text-[9px] font-semibold uppercase tracking-wider text-[#94A3B8] leading-none">
+                                        Bookings
+                                      </span>
+                                      <span className="text-sm font-extrabold text-[#0F172A] tabular-nums leading-tight mt-1">
+                                        {displayTotal.toLocaleString()}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Interactive Synced Legend */}
+                              <div className="flex-1 w-full space-y-1">
+                                {slices.map((slice, idx) => {
+                                  const isHovered = card.hoveredIdx === idx;
+                                  return (
+                                    <div
+                                      key={slice.label}
+                                      onMouseEnter={() => card.setHoveredIdx(idx)}
+                                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition-all cursor-default text-xs ${
+                                        isHovered
+                                          ? "bg-[#F8FAFC] border-[#CBD5E1] shadow-xs"
+                                          : "bg-transparent border-transparent hover:bg-[#F8FAFC]"
+                                      }`}
+                                    >
+                                      <span className="inline-flex items-center gap-2 text-[#475569] font-medium min-w-0">
+                                        <span
+                                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                                          style={{ backgroundColor: slice.color }}
+                                        />
+                                        <span className="truncate">{slice.label}</span>
+                                      </span>
+                                      <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A] tabular-nums shrink-0">
+                                        <span>{slice.count}</span>
+                                        <span className="min-w-[48px] text-center text-[11px] font-semibold text-[#64748B] bg-[#F1F5F9] px-1.5 py-0.5 rounded-md">
+                                          {slice.pct}%
+                                        </span>
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {overview && (() => {
+                const trend = overview.monthlyTrend || [];
+                const totalTrendBookings = trend.reduce((sum, item) => sum + Number(item.value || 0), 0);
+                const avgPerPoint = trend.length ? Math.round((totalTrendBookings / trend.length) * 10) / 10 : 0;
+                const peakPoint = trend.reduce(
+                  (best, item) =>
+                    Number(item.value || 0) > best.value
+                      ? { label: item.month, value: Number(item.value || 0) }
+                      : best,
+                  { label: "-", value: 0 }
+                );
+                const periodOptions = [
+                  { value: "7d", short: "7D", label: "last 7 days" },
+                  { value: "30d", short: "30D", label: "last 30 days" },
+                  { value: "90d", short: "90D", label: "last 90 days" },
+                  { value: "1y", short: "1Y", label: "last 12 months" },
+                ];
+                const activePeriodLabel =
+                  periodOptions.find((p) => p.value === period)?.label || "selected period";
+
+                return (
+                  <div className="bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]">
+                    <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-base font-bold text-[#0F172A]">Booking Volume Trend</h2>
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FFF7ED] text-[#EA580C] border border-[#FED7AA] tabular-nums">
+                            {totalTrendBookings.toLocaleString()} {totalTrendBookings === 1 ? "booking" : "bookings"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#64748B] mt-0.5">
+                          Platform-wide bookings received over the {activePeriodLabel}
+                        </p>
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label="Select booking volume period"
+                        className="inline-flex items-center p-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
+                      >
+                        {periodOptions.map((opt) => {
+                          const active = period === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => {
+                                setHoveredTrendIdx(null);
+                                setPeriod(opt.value);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                active
+                                  ? "bg-[#F97316] text-white shadow-xs"
+                                  : "text-[#64748B] hover:text-[#0F172A]"
+                              }`}
+                            >
+                              {opt.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {trend.length === 0 ? (
+                      <div className="py-12 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                        <Calendar className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
+                        <p className="text-sm font-semibold text-[#0F172A]">No booking trend data for this period</p>
+                        <p className="text-xs text-[#64748B] mt-1">Try switching to a wider date range above.</p>
+                      </div>
+                    ) : (
+                      (() => {
+                        const width = 800;
+                        const height = 215;
+                        const padLeft = 42;
+                        const padRight = 24;
+                        const padTop = 32;
+                        const padBottom = 30;
+                        const plotW = width - padLeft - padRight;
+                        const plotH = height - padTop - padBottom;
+                        const maxV = Math.max(maxChartValue, 1);
+                        const yTicks = Array.from(new Set([0, Math.ceil(maxV / 2), maxV]));
+
+                        const points = trend.map((item, idx) => {
+                          const x =
+                            trend.length === 1
+                              ? padLeft + plotW / 2
+                              : padLeft + (idx / (trend.length - 1)) * plotW;
+                          const y = padTop + plotH - (Number(item.value || 0) / maxV) * plotH;
+                          return { ...item, x, y };
+                        });
+
+                        const linePath = points
+                          .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+                          .join(" ");
+
+                        const areaPath =
+                          points.length > 1
+                            ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
+                            : "";
+
+                        const activePt =
+                          hoveredTrendIdx !== null && points[hoveredTrendIdx] ? points[hoveredTrendIdx] : null;
+
+                        return (
+                          <div>
+                            <div className="w-full overflow-x-auto">
+                              <svg
+                                viewBox={`0 0 ${width} ${height}`}
+                                className="w-full h-56 min-w-[520px] overflow-visible"
+                                role="img"
+                                aria-label="Booking Volume Line Chart"
+                                onMouseLeave={() => setHoveredTrendIdx(null)}
+                              >
+                                <defs>
+                                  <linearGradient id="bookingAreaGradBookings" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#F97316" stopOpacity="0.24" />
+                                    <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
+                                  </linearGradient>
+                                </defs>
+
+                                {yTicks.map((tick) => {
+                                  const y = padTop + plotH - (tick / maxV) * plotH;
+                                  return (
+                                    <g key={tick}>
+                                      <line
+                                        x1={padLeft}
+                                        y1={y}
+                                        x2={width - padRight}
+                                        y2={y}
+                                        stroke={tick === 0 ? "#E2E8F0" : "#F1F5F9"}
+                                        strokeDasharray={tick === 0 ? undefined : "4 4"}
+                                        strokeWidth="1"
+                                      />
+                                      <text
+                                        x={padLeft - 10}
+                                        y={y + 3.5}
+                                        textAnchor="end"
+                                        fontSize="10"
+                                        fontWeight="600"
+                                        fill="#94A3B8"
+                                      >
+                                        {tick}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+
+                                {areaPath && <path d={areaPath} fill="url(#bookingAreaGradBookings)" />}
+
+                                {points.length > 1 && (
+                                  <path
+                                    d={linePath}
+                                    fill="none"
+                                    stroke="#F97316"
+                                    strokeWidth="2.75"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                )}
+
+                                {activePt && (
+                                  <line
+                                    x1={activePt.x}
+                                    y1={padTop}
+                                    x2={activePt.x}
+                                    y2={padTop + plotH}
+                                    stroke="#FDBA74"
+                                    strokeWidth="1.25"
+                                    strokeDasharray="3 3"
+                                  />
+                                )}
+
+                                {points.map((p, idx) => {
+                                  const isHovered = hoveredTrendIdx === idx;
+                                  return (
+                                    <g
+                                      key={p.month}
+                                      className="cursor-pointer"
+                                      onMouseEnter={() => setHoveredTrendIdx(idx)}
+                                    >
+                                      <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                                      {isHovered && (
+                                        <circle cx={p.x} cy={p.y} r="8" fill="#F97316" fillOpacity="0.18" />
+                                      )}
+                                      <circle
+                                        cx={p.x}
+                                        cy={p.y}
+                                        r={isHovered ? "5.5" : "4.5"}
+                                        fill="#FFFFFF"
+                                        stroke="#F97316"
+                                        strokeWidth="2.5"
+                                      />
+                                      {!isHovered && (
+                                        <text
+                                          x={p.x}
+                                          y={p.y - 10}
+                                          textAnchor="middle"
+                                          fontSize="10.5"
+                                          fontWeight="700"
+                                          fill="#0F172A"
+                                        >
+                                          {p.value}
+                                        </text>
+                                      )}
+                                      <text
+                                        x={p.x}
+                                        y={height - 8}
+                                        textAnchor="middle"
+                                        fontSize="10.5"
+                                        fontWeight={isHovered ? "700" : "500"}
+                                        fill={isHovered ? "#0F172A" : "#64748B"}
+                                      >
+                                        {p.month}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+
+                                {activePt && (() => {
+                                  const tipW = 122;
+                                  const tipH = 24;
+                                  const tipX = Math.min(Math.max(activePt.x - tipW / 2, padLeft), width - padRight - tipW);
+                                  const tipY = Math.max(activePt.y - 34, 2);
+                                  return (
+                                    <g pointerEvents="none">
+                                      <rect x={tipX} y={tipY} width={tipW} height={tipH} rx="6" fill="#0F172A" />
+                                      <text
+                                        x={tipX + tipW / 2}
+                                        y={tipY + 15.5}
+                                        textAnchor="middle"
+                                        fontSize="10"
+                                        fontWeight="600"
+                                        fill="#FFFFFF"
+                                      >
+                                        {activePt.month}: {activePt.value} {activePt.value === 1 ? "booking" : "bookings"}
+                                      </text>
+                                    </g>
+                                  );
+                                })()}
+                              </svg>
+                            </div>
+
+                            <div className="mt-3 pt-3 border-t border-[#F1F5F9] grid grid-cols-3 gap-2 text-xs">
+                              <div>
+                                <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                  Active {period === "90d" || period === "1y" ? "Months" : "Days"}
+                                </span>
+                                <strong className="text-[#0F172A] text-sm tabular-nums">{trend.length}</strong>
+                              </div>
+                              <div className="text-center">
+                                <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                  Avg / Point
+                                </span>
+                                <strong className="text-[#0F172A] text-sm tabular-nums">{avgPerPoint}</strong>
+                              </div>
+                              <div className="text-right">
+                                <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                  Peak Activity
+                                </span>
+                                <strong className="text-[#0F172A] text-sm tabular-nums">
+                                  {peakPoint.label} ({peakPoint.value})
+                                </strong>
+                              </div>
                             </div>
                           </div>
-                          <div className="flex-1 min-w-[160px] space-y-1.5">
-                            {bookingReport.statusBreakdown.map((item) => {
-                              const pct = Math.round((item.count / total) * 1000) / 10;
-                              return (
-                                <div key={item.status} className="flex items-center justify-between text-xs">
-                                  <span className="inline-flex items-center gap-2 text-[#0F172A] font-medium">
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: getColor(item.status) }}
-                                    />
-                                    {item.status}
-                                  </span>
-                                  <span className="font-bold text-[#0F172A] tabular-nums">
-                                    {item.count} <span className="font-normal text-[#64748B]">({pct}%)</span>
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  )}
-                </div>
+                        );
+                      })()
+                    )}
+                  </div>
+                );
+              })()}
 
-                <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-bold text-[#0F172A]">Bookings by Category</h2>
-                      <p className="text-xs text-[#64748B]">Distribution across service categories</p>
-                    </div>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                      {bookingReport.pagination.total} total
+              <div className="relative overflow-hidden bg-gradient-to-b from-white to-[#FAFBFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-6 shadow-[0_8px_22px_-12px_rgba(15,23,42,0.14),0_2px_6px_-2px_rgba(15,23,42,0.06)]">
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#F97316] to-[#FB923C]" />
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-base font-bold text-[#0F172A]">Booking Records</h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold text-[#EA580C] bg-[#FFF7ED] border border-[#FED7AA] tabular-nums">
+                      {bookingReport.pagination.total.toLocaleString()}
                     </span>
                   </div>
-                  {bookingReport.categoryBreakdown.length === 0 ? (
-                    <p className="text-sm text-[#64748B] py-4 text-center">No data available.</p>
-                  ) : (
-                    (() => {
-                      const total = Math.max(bookingReport.pagination.total, 1);
-                      const palette = ["#F97316", "#0EA5E9", "#10B981", "#8B5CF6", "#F59E0B"];
-                      let acc = 0;
-                      const stops = bookingReport.categoryBreakdown.map((item, idx) => {
-                        const start = acc;
-                        const pct = (item.count / total) * 100;
-                        acc += pct;
-                        return `${palette[idx % palette.length]} ${start}% ${acc}%`;
-                      });
-                      return (
-                        <div className="pt-2 flex flex-wrap items-center gap-5">
-                          <div
-                            className="relative w-24 h-24 rounded-full shrink-0 shadow-sm flex items-center justify-center"
-                            style={{ background: `conic-gradient(${stops.join(", ")})` }}
-                            role="img"
-                            aria-label="Bookings by Category Pie Chart"
-                          >
-                            <div className="w-14 h-14 rounded-full bg-white flex flex-col items-center justify-center shadow-inner">
-                              <span className="text-sm font-bold text-[#0F172A] leading-none">
-                                {bookingReport.pagination.total}
-                              </span>
-                              <span className="text-[9px] text-[#64748B] mt-0.5">bookings</span>
-                            </div>
-                          </div>
-                          <div className="flex-1 min-w-[160px] space-y-1.5">
-                            {bookingReport.categoryBreakdown.map((item, idx) => {
-                              const pct = Math.round((item.count / total) * 1000) / 10;
-                              return (
-                                <div key={item.category} className="flex items-center justify-between text-xs">
-                                  <span className="inline-flex items-center gap-2 text-[#0F172A] font-medium">
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: palette[idx % palette.length] }}
-                                    />
-                                    {item.category}
-                                  </span>
-                                  <span className="font-bold text-[#0F172A] tabular-nums">
-                                    {item.count} <span className="font-normal text-[#64748B]">({pct}%)</span>
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  )}
-                </div>
-              </div>
-
-              {overview && (
-                <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                  <div className="flex items-center justify-between gap-3 mb-4">
-                    <div>
-                      <h2 className="text-base font-bold text-[#0F172A]">Booking Volume Trend</h2>
-                      <p className="text-xs text-[#64748B]">Platform-wide booking activity trend</p>
-                    </div>
-                    <select
-                      value={period}
-                      onChange={(e) => setPeriod(e.target.value)}
-                      aria-label="Select booking volume period"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
-                    >
-                      <option value="7d">7 days</option>
-                      <option value="30d">30 days</option>
-                      <option value="90d">90 days</option>
-                      <option value="1y">1 year</option>
-                    </select>
-                  </div>
-                  {overview.monthlyTrend.length === 0 ? (
-                    <p className="text-sm text-[#64748B] py-8 text-center">No booking trend data for this period.</p>
-                  ) : (
-                    (() => {
-                      const trend = overview.monthlyTrend;
-                      const width = 800;
-                      const height = 200;
-                      const padX = 36;
-                      const padTop = 24;
-                      const padBottom = 30;
-                      const plotW = width - padX * 2;
-                      const plotH = height - padTop - padBottom;
-
-                      const points = trend.map((item, idx) => {
-                        const x =
-                          trend.length === 1
-                            ? padX + plotW / 2
-                            : padX + (idx / (trend.length - 1)) * plotW;
-                        const y = padTop + plotH - (item.value / maxChartValue) * plotH;
-                        return { ...item, x, y };
-                      });
-
-                      const linePath = points
-                        .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
-                        .join(" ");
-
-                      const areaPath =
-                        points.length > 1
-                          ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
-                          : "";
-
-                      return (
-                        <div className="w-full overflow-x-auto">
-                          <svg
-                            viewBox={`0 0 ${width} ${height}`}
-                            className="w-full h-56 min-w-[520px]"
-                            role="img"
-                            aria-label="Monthly Booking Volume Line Chart"
-                          >
-                            <defs>
-                              <linearGradient id="bookingAreaGradBookings" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#F97316" stopOpacity="0.22" />
-                                <stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
-                              </linearGradient>
-                            </defs>
-
-                            {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                              const y = padTop + plotH * (1 - ratio);
-                              return (
-                                <line
-                                  key={ratio}
-                                  x1={padX}
-                                  y1={y}
-                                  x2={width - padX}
-                                  y2={y}
-                                  stroke="#E2E8F0"
-                                  strokeDasharray="4 4"
-                                  strokeWidth="1"
-                                />
-                              );
-                            })}
-
-                            {areaPath && <path d={areaPath} fill="url(#bookingAreaGradBookings)" />}
-
-                            {points.length > 1 && (
-                              <path
-                                d={linePath}
-                                fill="none"
-                                stroke="#F97316"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            )}
-
-                            {points.map((p) => (
-                              <g key={p.month}>
-                                <circle
-                                  cx={p.x}
-                                  cy={p.y}
-                                  r="5"
-                                  fill="#FFFFFF"
-                                  stroke="#F97316"
-                                  strokeWidth="2.5"
-                                />
-                                <text
-                                  x={p.x}
-                                  y={p.y - 11}
-                                  textAnchor="middle"
-                                  className="fill-[#0F172A] text-[11px] font-semibold"
-                                >
-                                  {p.value}
-                                </text>
-                                <text
-                                  x={p.x}
-                                  y={height - 8}
-                                  textAnchor="middle"
-                                  className="fill-[#64748B] text-[11px]"
-                                >
-                                  {p.month}
-                                </text>
-                              </g>
-                            ))}
-                          </svg>
-                        </div>
-                      );
-                    })()
-                  )}
-                </div>
-              )}
-
-              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-sm overflow-x-auto">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                  <h2 className="text-base font-bold text-[#0F172A]">
-                    Booking Records ({bookingReport.pagination.total})
-                  </h2>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="search"
@@ -1802,7 +2336,7 @@ export function AnalyticsDashboard() {
                       }}
                       placeholder="Search reference or city..."
                       aria-label="Search booking records"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] w-56"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 w-56 transition-colors"
                     />
                     <input
                       type="date"
@@ -1812,7 +2346,7 @@ export function AnalyticsDashboard() {
                         setBookingPage(1);
                       }}
                       aria-label="Filter booking records by date"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 cursor-pointer transition-colors"
                     />
                     {bookingDate && (
                       <button
@@ -1821,7 +2355,7 @@ export function AnalyticsDashboard() {
                           setBookingDate("");
                           setBookingPage(1);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-medium text-[#64748B] hover:text-[#0F172A]"
+                        className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer transition-colors"
                       >
                         Clear
                       </button>
@@ -1833,7 +2367,7 @@ export function AnalyticsDashboard() {
                         setBookingPage(1);
                       }}
                       aria-label="Filter by booking status"
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15 cursor-pointer transition-colors"
                     >
                       <option value="">All Booking Statuses</option>
                       {BOOKING_STATUS_OPTIONS.filter(Boolean).map((status) => (
@@ -1877,59 +2411,66 @@ export function AnalyticsDashboard() {
 
                     return (
                       <>
-                        <table className="w-full text-sm text-left">
-                          <thead>
-                            <tr className="text-xs font-semibold uppercase tracking-wider text-[#64748B] border-b border-[#E2E8F0]">
-                              <th className="py-3 pr-4">Reference</th>
-                              <th className="py-3 pr-4">City</th>
-                              <th className="py-3 pr-4">Date</th>
-                              <th className="py-3">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {pagedRows.map((b) => (
-                              <tr key={b._id} className="border-b border-[#F1F5F9] last:border-0 hover:bg-[#FFF7ED]/50">
-                                <td className="py-3 pr-4 font-semibold text-[#0F172A]">{b.booking_reference}</td>
-                                <td className="py-3 pr-4 text-[#64748B]">{b.service_location?.city || "-"}</td>
-                                <td className="py-3 pr-4 text-[#64748B]">
-                                  {b.created_at ? new Date(b.created_at).toLocaleDateString() : "-"}
-                                </td>
-                                <td className="py-3">
-                                  <span
-                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadgeStyle(
-                                      b.booking_status
-                                    )}`}
-                                  >
-                                    {b.booking_status}
-                                  </span>
-                                </td>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm text-left border-collapse">
+                            <thead>
+                              <tr className="bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-[#64748B] border-y border-[#E2E8F0]">
+                                <th className="py-2.5 px-3">Reference</th>
+                                <th className="py-2.5 px-3">City</th>
+                                <th className="py-2.5 px-3">Date</th>
+                                <th className="py-2.5 px-3 text-right">Status</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-[#F1F5F9]">
+                              {pagedRows.map((b) => (
+                                <tr key={b._id} className="hover:bg-[#FFF7ED]/60 transition-colors">
+                                  <td className="py-3 px-3 font-mono text-[13px] font-semibold text-[#0F172A] whitespace-nowrap">
+                                    {b.booking_reference}
+                                  </td>
+                                  <td className="py-3 px-3 text-[#475569]">
+                                    {formatCityName(b.service_location?.city)}
+                                  </td>
+                                  <td className="py-3 px-3 text-[#64748B] tabular-nums whitespace-nowrap">
+                                    {b.created_at ? new Date(b.created_at).toLocaleDateString() : "-"}
+                                  </td>
+                                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadgeStyle(
+                                        b.booking_status
+                                      )}`}
+                                    >
+                                      {b.booking_status}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
 
                         {totalRecords > RECENT_PAGE_SIZE && (
-                          <div className="flex items-center justify-between pt-4 mt-2 border-t border-[#E2E8F0] text-xs text-[#64748B]">
-                            <span>
-                              Showing {startIdx + 1}–{Math.min(startIdx + pagedRows.length, totalRecords)} of {totalRecords}
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-2 border-t border-[#E2E8F0] text-xs text-[#64748B]">
+                            <span className="tabular-nums">
+                              Showing <strong className="font-semibold text-[#0F172A]">{startIdx + 1}–{Math.min(startIdx + pagedRows.length, totalRecords)}</strong> of{" "}
+                              <strong className="font-semibold text-[#0F172A]">{totalRecords}</strong>
                             </span>
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => setBookingPage((p) => Math.max(1, p - 1))}
                                 disabled={safePage <= 1}
-                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium disabled:opacity-40 hover:bg-[#FFF7ED]"
+                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] border-b-2 border-b-[#CBD5E1] bg-white text-[#0F172A] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-[#FFF7ED] enabled:hover:border-[#FDBA74] transition-colors"
                               >
                                 Prev
                               </button>
-                              <span className="font-medium text-[#0F172A]">
+                              <span className="font-semibold text-[#0F172A] tabular-nums px-1">
                                 Page {safePage} of {totalPages}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => setBookingPage((p) => Math.min(totalPages, p + 1))}
                                 disabled={safePage >= totalPages}
-                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium disabled:opacity-40 hover:bg-[#FFF7ED]"
+                                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] border-b-2 border-b-[#CBD5E1] bg-white text-[#0F172A] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-[#FFF7ED] enabled:hover:border-[#FDBA74] transition-colors"
                               >
                                 Next
                               </button>
@@ -1940,24 +2481,26 @@ export function AnalyticsDashboard() {
                     );
                   })()
                 )}
-                <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <span className="text-[#64748B]">Export booking report ({bookingReport.pagination.total} records)</span>
+                <div className="mt-4 pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="font-medium text-[#475569] tabular-nums">
+                    Export booking report ({bookingReport.pagination.total} records)
+                  </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleExportCsv}
                       disabled={exporting}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] font-semibold hover:bg-[#FFF7ED] disabled:opacity-50 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[#E2E8F0] border-b-2 border-b-[#CBD5E1] bg-white text-[#0F172A] font-semibold hover:bg-[#F8FAFC] hover:border-[#CBD5E1] disabled:opacity-50 cursor-pointer transition-all"
                     >
-                      <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#10B981]" />
                       {exporting ? "Exporting..." : "Download CSV"}
                     </button>
                     <button
                       type="button"
                       onClick={handleDownloadBookingPdf}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F97316] text-white font-semibold hover:bg-[#EA580C] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#FB923C] to-[#F97316] border-b-2 border-b-[#C2410C] text-white font-semibold hover:from-[#F97316] hover:to-[#EA580C] shadow-sm cursor-pointer transition-all"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <FileText className="w-3.5 h-3.5" />
                       Download PDF
                     </button>
                   </div>
@@ -1969,357 +2512,509 @@ export function AnalyticsDashboard() {
           {/* REVENUE / FINANCIALS TAB */}
           {activeTab === "Revenue" && financialReport && (
             <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {(() => {
-                const totalPayments = financialReport.payments.reduce((s, p) => s + Number(p.totalAmount || 0), 0);
-                return (
-                  <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                    <div className="flex items-center justify-between gap-3 mb-4">
-                      <div>
-                        <h2 className="text-base font-bold text-[#0F172A]">Payments Summary</h2>
-                        <p className="text-xs text-[#64748B]">Total: {formatLKR(totalPayments)}</p>
-                      </div>
-                      <select
-                        value={paymentStatus}
-                        onChange={(e) => setPaymentStatus(e.target.value)}
-                        aria-label="Filter by payment status"
-                        className="px-2.5 py-1 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] focus:outline-none focus:border-[#F97316]"
-                      >
-                        <option value="">All Statuses</option>
-                        {PAYMENT_STATUS_OPTIONS.filter(Boolean).map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    {financialReport.payments.length === 0 ? (
-                      <p className="text-sm text-[#64748B] py-4 text-center">No payment records in this period.</p>
-                    ) : (
-                      <div className="space-y-3.5">
-                        {financialReport.payments.map((p) => {
-                          const denom = Math.max(totalPayments, 1);
-                          const pct = Math.round((Number(p.totalAmount || 0) / denom) * 1000) / 10;
-                          const barClass =
-                            p.status === "Successful"
-                              ? "from-emerald-400 to-emerald-600 shadow-[0_2px_6px_rgba(16,185,129,0.35)]"
-                              : p.status === "Pending"
-                              ? "from-amber-400 to-amber-600 shadow-[0_2px_6px_rgba(245,158,11,0.35)]"
-                              : p.status === "Failed" || p.status === "Refunded"
-                              ? "from-rose-400 to-rose-600 shadow-[0_2px_6px_rgba(244,63,94,0.35)]"
-                              : "from-[#FB923C] to-[#EA580C] shadow-[0_2px_6px_rgba(249,115,22,0.35)]";
-                          return (
-                            <div key={p.status} className="space-y-1.5">
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-[#0F172A]">
-                                  {p.status} <span className="text-xs text-[#64748B]">({p.count})</span>
-                                </span>
-                                <span className="font-bold text-[#0F172A] tabular-nums">
-                                  {formatLKR(p.totalAmount)}{" "}
-                                  <span className="text-xs font-normal text-[#64748B]">({pct}%)</span>
-                                </span>
-                              </div>
-                              <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full bg-gradient-to-r ${barClass} transition-all duration-300`}
-                                  style={{ width: `${Math.min(pct, 100)}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {(() => {
-                const totalComm = financialReport.commissions.reduce((s, c) => s + Number(c.commissionAmount || 0), 0);
-                return (
-                  <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                      <div>
-                        <h2 className="text-base font-bold text-[#0F172A]">Commissions Summary</h2>
-                        <p className="text-xs text-[#64748B]">Platform commission breakdown</p>
-                      </div>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                        {formatLKR(totalComm)}
-                      </span>
-                    </div>
-                    {financialReport.commissions.length === 0 ? (
-                      <p className="text-sm text-[#64748B] py-4 text-center">No commission records in this period.</p>
-                    ) : (
-                      <div className="space-y-3.5">
-                        {financialReport.commissions.map((c) => {
-                          const denom = Math.max(totalComm, 1);
-                          const pct = Math.round((Number(c.commissionAmount || 0) / denom) * 1000) / 10;
-                          return (
-                            <div key={c.status} className="space-y-1.5">
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-[#0F172A]">
-                                  {c.status} <span className="text-xs text-[#64748B]">({c.count})</span>
-                                </span>
-                                <span className="font-bold text-[#0F172A] tabular-nums">
-                                  {formatLKR(c.commissionAmount)}{" "}
-                                  <span className="text-xs font-normal text-[#64748B]">({pct}%)</span>
-                                </span>
-                              </div>
-                              <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-gradient-to-r from-[#FB923C] to-[#EA580C] shadow-[0_2px_6px_rgba(249,115,22,0.35)] transition-all duration-300"
-                                  style={{ width: `${Math.min(pct, 100)}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {(() => {
-                const totalEarn = financialReport.earnings.reduce((s, e) => s + Number(e.netAmount || 0), 0);
-                return (
-                  <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                      <div>
-                        <h2 className="text-base font-bold text-[#0F172A]">Provider Earnings</h2>
-                        <p className="text-xs text-[#64748B]">Net earnings by status</p>
-                      </div>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                        {formatLKR(totalEarn)}
-                      </span>
-                    </div>
-                    {financialReport.earnings.length === 0 ? (
-                      <p className="text-sm text-[#64748B] py-4 text-center">No earnings records in this period.</p>
-                    ) : (
-                      <div className="space-y-3.5">
-                        {financialReport.earnings.map((e) => {
-                          const denom = Math.max(totalEarn, 1);
-                          const pct = Math.round((Number(e.netAmount || 0) / denom) * 1000) / 10;
-                          return (
-                            <div key={e.status} className="space-y-1.5">
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-[#0F172A]">
-                                  {e.status} <span className="text-xs text-[#64748B]">({e.count})</span>
-                                </span>
-                                <span className="font-bold text-[#0F172A] tabular-nums">
-                                  {formatLKR(e.netAmount)}{" "}
-                                  <span className="text-xs font-normal text-[#64748B]">({pct}%)</span>
-                                </span>
-                              </div>
-                              <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-gradient-to-r from-sky-400 to-sky-600 shadow-[0_2px_6px_rgba(14,165,233,0.35)] transition-all duration-300"
-                                  style={{ width: `${Math.min(pct, 100)}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {(() => {
-                const totalPayout = financialReport.payouts.reduce((s, po) => s + Number(po.totalAmount || 0), 0);
-                return (
-                  <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                    <div className="flex items-center justify-between mb-4">
-                      <div>
-                        <h2 className="text-base font-bold text-[#0F172A]">Provider Payouts</h2>
-                        <p className="text-xs text-[#64748B]">Disbursement summary</p>
-                      </div>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                        {formatLKR(totalPayout)}
-                      </span>
-                    </div>
-                    {financialReport.payouts.length === 0 ? (
-                      <p className="text-sm text-[#64748B] py-4 text-center">No payout records in this period.</p>
-                    ) : (
-                      <div className="space-y-3.5">
-                        {financialReport.payouts.map((po) => {
-                          const denom = Math.max(totalPayout, 1);
-                          const pct = Math.round((Number(po.totalAmount || 0) / denom) * 1000) / 10;
-                          return (
-                            <div key={po.status} className="space-y-1.5">
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-[#0F172A]">
-                                  {po.status} <span className="text-xs text-[#64748B]">({po.count})</span>
-                                </span>
-                                <span className="font-bold text-[#0F172A] tabular-nums">
-                                  {formatLKR(po.totalAmount)}{" "}
-                                  <span className="text-xs font-normal text-[#64748B]">({pct}%)</span>
-                                </span>
-                              </div>
-                              <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600 shadow-[0_2px_6px_rgba(16,185,129,0.35)] transition-all duration-300"
-                                  style={{ width: `${Math.min(pct, 100)}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
-            <div className="mt-5 bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)]">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h2 className="text-base font-bold text-[#0F172A]">Revenue Trend</h2>
-                  <p className="text-xs text-[#64748B]">Successful payment revenue (LKR)</p>
-                </div>
-                <select
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                  aria-label="Select revenue trend period"
-                  className="px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-sm text-[#0F172A] focus:outline-none focus:border-[#F97316]"
-                >
-                  <option value="7d">7 days</option>
-                  <option value="30d">30 days</option>
-                  <option value="90d">90 days</option>
-                  <option value="1y">1 year</option>
-                </select>
-              </div>
-              {(() => {
-                const revTrend: Array<{ label: string; value: number }> =
-                  (financialReport as unknown as { revenueTrend?: Array<{ label: string; value: number }> })
-                    .revenueTrend || [];
-                if (revTrend.length === 0) {
-                  return <p className="text-sm text-[#64748B] py-8 text-center">No revenue trend data for this period.</p>;
+            {(() => {
+              const getFinancialStatusStyle = (status: string) => {
+                if (status === "Successful" || status === "Available" || status === "Confirmed") {
+                  return {
+                    dot: "bg-emerald-500",
+                    bar: "from-emerald-400 to-emerald-600 shadow-[0_2px_6px_rgba(16,185,129,0.32)]",
+                  };
                 }
-                const width = 800;
-                const height = 200;
-                const padX = 48;
-                const padTop = 24;
-                const padBottom = 30;
-                const plotW = width - padX * 2;
-                const plotH = height - padTop - padBottom;
-                const maxVal = Math.max(...revTrend.map((i) => i.value), 1);
+                if (status === "Paid Out") {
+                  return {
+                    dot: "bg-sky-500",
+                    bar: "from-sky-400 to-sky-600 shadow-[0_2px_6px_rgba(14,165,233,0.32)]",
+                  };
+                }
+                if (status === "Applied") {
+                  return {
+                    dot: "bg-[#F97316]",
+                    bar: "from-[#FB923C] to-[#EA580C] shadow-[0_2px_6px_rgba(249,115,22,0.32)]",
+                  };
+                }
+                if (
+                  status === "Pending" ||
+                  status === "Awaiting Approval" ||
+                  status === "Approved" ||
+                  status === "Processing" ||
+                  status === "On Hold" ||
+                  status === "Calculated"
+                ) {
+                  return {
+                    dot: "bg-amber-400",
+                    bar: "from-amber-400 to-amber-500 shadow-[0_2px_6px_rgba(245,158,11,0.32)]",
+                  };
+                }
+                if (status === "Adjusted" || status === "Partially Adjusted") {
+                  return {
+                    dot: "bg-indigo-500",
+                    bar: "from-indigo-400 to-indigo-600 shadow-[0_2px_6px_rgba(99,102,241,0.32)]",
+                  };
+                }
+                if (
+                  status === "Failed" ||
+                  status === "Rejected" ||
+                  status === "Cancelled" ||
+                  status === "Refunded" ||
+                  status === "Reversed"
+                ) {
+                  return {
+                    dot: "bg-rose-500",
+                    bar: "from-rose-400 to-rose-600 shadow-[0_2px_6px_rgba(244,63,94,0.32)]",
+                  };
+                }
+                return {
+                  dot: "bg-slate-400",
+                  bar: "from-slate-400 to-slate-500 shadow-[0_2px_6px_rgba(100,116,139,0.25)]",
+                };
+              };
 
-                const points = revTrend.map((item, idx) => {
-                  const x =
-                    revTrend.length === 1
-                      ? padX + plotW / 2
-                      : padX + (idx / (revTrend.length - 1)) * plotW;
-                  const y = padTop + plotH - (item.value / maxVal) * plotH;
-                  return { ...item, x, y };
-                });
+              const totalPayments = financialReport.payments.reduce((s, p) => s + Number(p.totalAmount || 0), 0);
+              const totalComm = financialReport.commissions.reduce((s, c) => s + Number(c.commissionAmount || 0), 0);
+              const totalEarn = financialReport.earnings.reduce((s, e) => s + Number(e.netAmount || 0), 0);
+              const totalPayout = financialReport.payouts.reduce((s, po) => s + Number(po.totalAmount || 0), 0);
 
-                const linePath = points
-                  .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
-                  .join(" ");
-                const areaPath =
-                  points.length > 1
-                    ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
-                    : "";
+              const revenueCards = [
+                {
+                  id: "payments",
+                  title: "Payments Summary",
+                  subtitle: `Total: ${formatLKR(totalPayments)}`,
+                  total: totalPayments,
+                  topBar: "from-emerald-600 to-emerald-400",
+                  emptyText: "No payment records in this period.",
+                  hasFilter: true,
+                  rows: financialReport.payments.map((p) => ({
+                    status: p.status,
+                    count: p.count,
+                    amount: Number(p.totalAmount || 0),
+                  })),
+                },
+                {
+                  id: "commissions",
+                  title: "Commissions Summary",
+                  subtitle: "Platform commission breakdown",
+                  total: totalComm,
+                  topBar: "from-[#F97316] to-[#FB923C]",
+                  emptyText: "No commission records in this period.",
+                  hasFilter: false,
+                  rows: financialReport.commissions.map((c) => ({
+                    status: c.status,
+                    count: c.count,
+                    amount: Number(c.commissionAmount || 0),
+                  })),
+                },
+                {
+                  id: "earnings",
+                  title: "Provider Earnings",
+                  subtitle: "Net earnings by status",
+                  total: totalEarn,
+                  topBar: "from-sky-500 to-sky-400",
+                  emptyText: "No earnings records in this period.",
+                  hasFilter: false,
+                  rows: financialReport.earnings.map((e) => ({
+                    status: e.status,
+                    count: e.count,
+                    amount: Number(e.netAmount || 0),
+                  })),
+                },
+                {
+                  id: "payouts",
+                  title: "Provider Payouts",
+                  subtitle: "Disbursement summary",
+                  total: totalPayout,
+                  topBar: "from-indigo-500 to-violet-400",
+                  emptyText: "No payout records in this period.",
+                  hasFilter: false,
+                  rows: financialReport.payouts.map((po) => ({
+                    status: po.status,
+                    count: po.count,
+                    amount: Number(po.totalAmount || 0),
+                  })),
+                },
+              ];
 
-                return (
-                  <div className="w-full overflow-x-auto">
-                    <svg
-                      viewBox={`0 0 ${width} ${height}`}
-                      className="w-full h-56 min-w-[520px]"
-                      role="img"
-                      aria-label="Revenue Trend Line Chart"
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {revenueCards.map((card) => (
+                    <div
+                      key={card.id}
+                      className="relative overflow-hidden bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]"
                     >
-                      <defs>
-                        <linearGradient id="revenueAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#10B981" stopOpacity="0.22" />
-                          <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
+                      <div className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${card.topBar}`} />
+                      <div className="flex items-start justify-between gap-3 mb-4">
+                        <div>
+                          <h2 className="text-base font-bold text-[#0F172A]">{card.title}</h2>
+                          <p className="text-xs text-[#64748B] mt-0.5">{card.subtitle}</p>
+                        </div>
+                        {card.hasFilter ? (
+                          <select
+                            value={paymentStatus}
+                            onChange={(e) => setPaymentStatus(e.target.value)}
+                            aria-label="Filter by payment status"
+                            className="px-2.5 py-1 rounded-xl bg-white border border-[#E2E8F0] text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#F97316] shrink-0"
+                          >
+                            <option value="">All Statuses</option>
+                            {PAYMENT_STATUS_OPTIONS.filter(Boolean).map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-[#475569] border border-[#E2E8F0] tabular-nums shrink-0">
+                            {formatLKR(card.total)}
+                          </span>
+                        )}
+                      </div>
 
-                      {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                        const y = padTop + plotH * (1 - ratio);
+                      {card.rows.length === 0 ? (
+                        <div className="py-6 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                          <p className="text-xs font-semibold text-[#64748B]">{card.emptyText}</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3.5">
+                          {card.rows.map((row) => {
+                            const denom = Math.max(card.total, 1);
+                            const pct = Math.round((row.amount / denom) * 1000) / 10;
+                            const style = getFinancialStatusStyle(row.status);
+                            return (
+                              <div key={row.status} className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                  <span className="inline-flex items-center gap-2 font-medium text-[#0F172A] min-w-0">
+                                    <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
+                                    <span className="truncate">{row.status}</span>
+                                    <span className="text-xs text-[#64748B] shrink-0">({row.count})</span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A] tabular-nums shrink-0">
+                                    <span>{formatLKR(row.amount)}</span>
+                                    <span className="min-w-[48px] text-center text-[11px] font-semibold text-[#64748B] bg-[#F1F5F9] px-1.5 py-0.5 rounded-md">
+                                      {pct.toFixed(1)}%
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full bg-gradient-to-r ${style.bar} transition-all duration-300`}
+                                    style={{ width: `${Math.min(pct, 100)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const revTrend: Array<{ label: string; value: number }> =
+                (financialReport as unknown as { revenueTrend?: Array<{ label: string; value: number }> })
+                  .revenueTrend || [];
+              const totalRev = revTrend.reduce((sum, item) => sum + Number(item.value || 0), 0);
+              const avgRev = revTrend.length ? Math.round(totalRev / revTrend.length) : 0;
+              const peakRev = revTrend.reduce(
+                (best, item) =>
+                  Number(item.value || 0) > best.value
+                    ? { label: item.label, value: Number(item.value || 0) }
+                    : best,
+                { label: "-", value: 0 }
+              );
+              const periodOptions = [
+                { value: "7d", short: "7D", label: "last 7 days" },
+                { value: "30d", short: "30D", label: "last 30 days" },
+                { value: "90d", short: "90D", label: "last 90 days" },
+                { value: "1y", short: "1Y", label: "last 12 months" },
+              ];
+              const activePeriodLabel =
+                periodOptions.find((p) => p.value === period)?.label || "selected period";
+
+              const formatTick = (val: number) =>
+                val >= 1000 ? `${Math.round((val / 1000) * 10) / 10}k` : String(val);
+
+              return (
+                <div className="mt-5 relative overflow-hidden bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]">
+                  <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-emerald-600 to-emerald-400" />
+                  <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-base font-bold text-[#0F172A]">Revenue Trend</h2>
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                          {formatLKR(totalRev)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#64748B] mt-0.5">
+                        Successful payment revenue over the {activePeriodLabel}
+                      </p>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Select revenue trend period"
+                      className="inline-flex items-center p-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
+                    >
+                      {periodOptions.map((opt) => {
+                        const active = period === opt.value;
                         return (
-                          <line
-                            key={ratio}
-                            x1={padX}
-                            y1={y}
-                            x2={width - padX}
-                            y2={y}
-                            stroke="#E2E8F0"
-                            strokeDasharray="4 4"
-                            strokeWidth="1"
-                          />
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              setHoveredTrendIdx(null);
+                              setPeriod(opt.value);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                              active
+                                ? "bg-emerald-600 text-white shadow-xs"
+                                : "text-[#64748B] hover:text-[#0F172A]"
+                            }`}
+                          >
+                            {opt.short}
+                          </button>
                         );
                       })}
-
-                      {areaPath && <path d={areaPath} fill="url(#revenueAreaGrad)" />}
-
-                      {points.length > 1 && (
-                        <path
-                          d={linePath}
-                          fill="none"
-                          stroke="#10B981"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      )}
-
-                      {points.map((p) => (
-                        <g key={p.label}>
-                          <circle
-                            cx={p.x}
-                            cy={p.y}
-                            r="5"
-                            fill="#FFFFFF"
-                            stroke="#10B981"
-                            strokeWidth="2.5"
-                          />
-                          <text
-                            x={p.x}
-                            y={p.y - 11}
-                            textAnchor="middle"
-                            className="fill-[#0F172A] text-[10px] font-semibold"
-                          >
-                            {p.value.toLocaleString()}
-                          </text>
-                          <text
-                            x={p.x}
-                            y={height - 8}
-                            textAnchor="middle"
-                            className="fill-[#64748B] text-[11px]"
-                          >
-                            {p.label}
-                          </text>
-                        </g>
-                      ))}
-                    </svg>
+                    </div>
                   </div>
-                );
-              })()}
-            </div>
 
-            <div className="mt-5 bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span className="text-[#64748B]">Export financial &amp; revenue report (Payments, Commissions, Earnings, Payouts)</span>
-              <div className="flex items-center gap-2">
+                  {revTrend.length === 0 ? (
+                    <div className="py-12 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                      <Wallet className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-[#0F172A]">No revenue trend data for this period</p>
+                      <p className="text-xs text-[#64748B] mt-1">Try switching to a wider date range above.</p>
+                    </div>
+                  ) : (
+                    (() => {
+                      const width = 800;
+                      const height = 215;
+                      const padLeft = 52;
+                      const padRight = 24;
+                      const padTop = 32;
+                      const padBottom = 30;
+                      const plotW = width - padLeft - padRight;
+                      const plotH = height - padTop - padBottom;
+                      const maxVal = Math.max(...revTrend.map((i) => Number(i.value || 0)), 1);
+                      const yTicks = Array.from(new Set([0, Math.ceil(maxVal / 2), maxVal]));
+
+                      const points = revTrend.map((item, idx) => {
+                        const x =
+                          revTrend.length === 1
+                            ? padLeft + plotW / 2
+                            : padLeft + (idx / (revTrend.length - 1)) * plotW;
+                        const y = padTop + plotH - (Number(item.value || 0) / maxVal) * plotH;
+                        return { ...item, value: Number(item.value || 0), x, y };
+                      });
+
+                      const linePath = points
+                        .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+                        .join(" ");
+                      const areaPath =
+                        points.length > 1
+                          ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
+                          : "";
+
+                      const activePt =
+                        hoveredTrendIdx !== null && points[hoveredTrendIdx] ? points[hoveredTrendIdx] : null;
+
+                      return (
+                        <div>
+                          <div className="w-full overflow-x-auto">
+                            <svg
+                              viewBox={`0 0 ${width} ${height}`}
+                              className="w-full h-56 min-w-[520px] overflow-visible"
+                              role="img"
+                              aria-label="Revenue Trend Line Chart"
+                              onMouseLeave={() => setHoveredTrendIdx(null)}
+                            >
+                              <defs>
+                                <linearGradient id="revenueAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.24" />
+                                  <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
+                                </linearGradient>
+                              </defs>
+
+                              {yTicks.map((tick) => {
+                                const y = padTop + plotH - (tick / maxVal) * plotH;
+                                return (
+                                  <g key={tick}>
+                                    <line
+                                      x1={padLeft}
+                                      y1={y}
+                                      x2={width - padRight}
+                                      y2={y}
+                                      stroke={tick === 0 ? "#E2E8F0" : "#F1F5F9"}
+                                      strokeDasharray={tick === 0 ? undefined : "4 4"}
+                                      strokeWidth="1"
+                                    />
+                                    <text
+                                      x={padLeft - 10}
+                                      y={y + 3.5}
+                                      textAnchor="end"
+                                      fontSize="10"
+                                      fontWeight="600"
+                                      fill="#94A3B8"
+                                    >
+                                      {formatTick(tick)}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+
+                              {areaPath && <path d={areaPath} fill="url(#revenueAreaGrad)" />}
+
+                              {points.length > 1 && (
+                                <path
+                                  d={linePath}
+                                  fill="none"
+                                  stroke="#10B981"
+                                  strokeWidth="2.75"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              )}
+
+                              {activePt && (
+                                <line
+                                  x1={activePt.x}
+                                  y1={padTop}
+                                  x2={activePt.x}
+                                  y2={padTop + plotH}
+                                  stroke="#6EE7B7"
+                                  strokeWidth="1.25"
+                                  strokeDasharray="3 3"
+                                />
+                              )}
+
+                              {points.map((p, idx) => {
+                                const isHovered = hoveredTrendIdx === idx;
+                                return (
+                                  <g
+                                    key={p.label}
+                                    className="cursor-pointer"
+                                    onMouseEnter={() => setHoveredTrendIdx(idx)}
+                                  >
+                                    <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                                    {isHovered && (
+                                      <circle cx={p.x} cy={p.y} r="8" fill="#10B981" fillOpacity="0.18" />
+                                    )}
+                                    <circle
+                                      cx={p.x}
+                                      cy={p.y}
+                                      r={isHovered ? "5.5" : "4.5"}
+                                      fill="#FFFFFF"
+                                      stroke="#10B981"
+                                      strokeWidth="2.5"
+                                    />
+                                    {!isHovered && (
+                                      <text
+                                        x={p.x}
+                                        y={p.y - 10}
+                                        textAnchor="middle"
+                                        fontSize="10.5"
+                                        fontWeight="700"
+                                        fill="#0F172A"
+                                      >
+                                        {p.value.toLocaleString()}
+                                      </text>
+                                    )}
+                                    <text
+                                      x={p.x}
+                                      y={height - 8}
+                                      textAnchor="middle"
+                                      fontSize="10.5"
+                                      fontWeight={isHovered ? "700" : "500"}
+                                      fill={isHovered ? "#0F172A" : "#64748B"}
+                                    >
+                                      {p.label}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+
+                              {activePt && (() => {
+                                const tipText = `${activePt.label}: ${formatLKR(activePt.value)}`;
+                                const tipW = Math.max(128, tipText.length * 6.5);
+                                const tipH = 24;
+                                const tipX = Math.min(Math.max(activePt.x - tipW / 2, padLeft), width - padRight - tipW);
+                                const tipY = Math.max(activePt.y - 34, 2);
+                                return (
+                                  <g pointerEvents="none">
+                                    <rect x={tipX} y={tipY} width={tipW} height={tipH} rx="6" fill="#0F172A" />
+                                    <text
+                                      x={tipX + tipW / 2}
+                                      y={tipY + 15.5}
+                                      textAnchor="middle"
+                                      fontSize="10"
+                                      fontWeight="600"
+                                      fill="#FFFFFF"
+                                    >
+                                      {tipText}
+                                    </text>
+                                  </g>
+                                );
+                              })()}
+                            </svg>
+                          </div>
+
+                          <div className="mt-3 pt-3 border-t border-[#F1F5F9] grid grid-cols-3 gap-2 text-xs">
+                            <div>
+                              <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                Active {period === "90d" || period === "1y" ? "Months" : "Days"}
+                              </span>
+                              <strong className="text-[#0F172A] text-sm tabular-nums">{revTrend.length}</strong>
+                            </div>
+                            <div className="text-center">
+                              <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                Avg / Point
+                              </span>
+                              <strong className="text-[#0F172A] text-sm tabular-nums">{formatLKR(avgRev)}</strong>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[#94A3B8] block text-[10px] uppercase tracking-wider font-semibold">
+                                Peak Revenue
+                              </span>
+                              <strong className="text-[#0F172A] text-sm tabular-nums">
+                                {peakRev.label} ({formatLKR(peakRev.value)})
+                              </strong>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="mt-5 bg-gradient-to-r from-white via-white to-[#FFF7ED]/50 border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-4 sm:px-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.95)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-[#EA580C] shadow-xs flex items-center justify-center shrink-0">
+                  <Download className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#0F172A]">Export Financial &amp; Revenue Report</p>
+                  <p className="text-xs text-[#64748B] truncate">
+                    Includes Payments, Commissions, Provider Earnings &amp; Payouts
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleExportCsv}
                   disabled={exporting}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] font-semibold hover:bg-[#FFF7ED] disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] font-semibold hover:bg-[#FFF7ED] hover:border-[#FED7AA] disabled:opacity-50 shadow-xs transition-colors cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                   {exporting ? "Exporting..." : "Download CSV"}
                 </button>
                 <button
                   type="button"
                   onClick={handleDownloadFinancialPdf}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F97316] text-white font-semibold hover:bg-[#EA580C] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F97316] text-xs text-white font-semibold hover:bg-[#EA580C] shadow-sm transition-colors cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <FileText className="w-3.5 h-3.5" />
                   Download PDF
                 </button>
               </div>
@@ -2330,213 +3025,343 @@ export function AnalyticsDashboard() {
           {/* OPERATIONS TAB */}
           {activeTab === "Operations" && operationalReport && (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {(() => {
-                  const totalUsers = operationalReport.userStatuses.reduce((s, u) => s + Number(u.count || 0), 0);
-                  return (
-                    <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                      <div className="flex items-center justify-between mb-4">
-                        <div>
-                          <h2 className="text-base font-bold text-[#0F172A]">User Types</h2>
-                          <p className="text-xs text-[#64748B]">User role distribution</p>
-                        </div>
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                          {totalUsers} total
-                        </span>
-                      </div>
-                      {(() => {
-                        const roles: Array<{ role: string; count: number }> =
-                          (operationalReport as unknown as { userRoles?: Array<{ role: string; count: number }> })
-                            .userRoles || [];
-                        if (roles.length === 0) {
-                          return <p className="text-sm text-[#64748B] py-4 text-center">No user records in this period.</p>;
-                        }
-                        const roleTotal = Math.max(
-                          roles.reduce((s, r) => s + Number(r.count || 0), 0),
-                          1
-                        );
-                        const palette = ["#F97316", "#0EA5E9", "#10B981", "#8B5CF6"];
-                        let acc = 0;
-                        const stops = roles.map((r, idx) => {
-                          const start = acc;
-                          const pct = (Number(r.count || 0) / roleTotal) * 100;
-                          acc += pct;
-                          return `${palette[idx % palette.length]} ${start}% ${acc}%`;
-                        });
-                        return (
-                          <div className="pt-2 flex flex-wrap items-center gap-5">
-                            <div
-                              className="relative w-24 h-24 rounded-full shrink-0 shadow-sm flex items-center justify-center"
-                              style={{ background: `conic-gradient(${stops.join(", ")})` }}
-                              role="img"
-                              aria-label="User Types Pie Chart"
-                            >
-                              <div className="w-14 h-14 rounded-full bg-white flex flex-col items-center justify-center shadow-inner">
-                                <span className="text-sm font-bold text-[#0F172A] leading-none">{roleTotal}</span>
-                                <span className="text-[9px] text-[#64748B] mt-0.5">users</span>
-                              </div>
-                            </div>
-                            <div className="flex-1 min-w-[160px] space-y-1.5">
-                              <p className="text-xs font-semibold text-[#64748B] mb-1">User Types</p>
-                              {roles.map((r, idx) => {
-                                const pct = Math.round((Number(r.count || 0) / roleTotal) * 1000) / 10;
-                                return (
-                                  <div key={r.role} className="flex items-center justify-between text-xs">
-                                    <span className="inline-flex items-center gap-2 text-[#0F172A] font-medium">
-                                      <span
-                                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: palette[idx % palette.length] }}
-                                      />
-                                      {r.role}
-                                    </span>
-                                    <span className="font-bold text-[#0F172A] tabular-nums">
-                                      {r.count} <span className="font-normal text-[#64748B]">({pct}%)</span>
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  );
-                })()}
+              {(() => {
+                const roles: Array<{ role: string; count: number }> =
+                  (operationalReport as unknown as { userRoles?: Array<{ role: string; count: number }> }).userRoles ||
+                  [];
+                const rolePalette = [
+                  { color: "#F97316", depth: "#C2410C" },
+                  { color: "#0EA5E9", depth: "#0369A1" },
+                  { color: "#10B981", depth: "#047857" },
+                  { color: "#8B5CF6", depth: "#6D28D9" },
+                ];
+                const verifColorMap: Record<string, { color: string; depth: string }> = {
+                  Verified: { color: "#10B981", depth: "#047857" },
+                  "Under Review": { color: "#0EA5E9", depth: "#0369A1" },
+                  Rejected: { color: "#F43F5E", depth: "#BE123C" },
+                  Pending: { color: "#F59E0B", depth: "#B45309" },
+                };
 
-                {(() => {
-                  const totalProv = operationalReport.providerVerifications.reduce((s, p) => s + Number(p.count || 0), 0);
-                  return (
-                    <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                      <div className="flex items-center justify-between mb-4">
-                        <div>
-                          <h2 className="text-base font-bold text-[#0F172A]">Provider Verifications</h2>
-                          <p className="text-xs text-[#64748B]">Verification pipeline status</p>
-                        </div>
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
-                          {totalProv} total
-                        </span>
-                      </div>
-                      {operationalReport.providerVerifications.length === 0 ? (
-                        <p className="text-sm text-[#64748B] py-4 text-center">No provider verification records.</p>
-                      ) : (
-                        (() => {
-                          const denom = Math.max(totalProv, 1);
-                          const getColor = (status: string) =>
-                            status === "Verified"
-                              ? "#10B981"
-                              : status === "Under Review"
-                              ? "#0EA5E9"
-                              : status === "Rejected"
-                              ? "#F43F5E"
-                              : "#F59E0B";
-                          let acc = 0;
-                          const stops = operationalReport.providerVerifications.map((p) => {
-                            const start = acc;
-                            const pct = (Number(p.count || 0) / denom) * 100;
-                            acc += pct;
-                            return `${getColor(p.status)} ${start}% ${acc}%`;
-                          });
-                          return (
-                            <div className="pt-2 flex flex-wrap items-center gap-5">
-                              <div
-                                className="relative w-24 h-24 rounded-full shrink-0 shadow-sm flex items-center justify-center"
-                                style={{ background: `conic-gradient(${stops.join(", ")})` }}
-                                role="img"
-                                aria-label="Provider Verifications Pie Chart"
-                              >
-                                <div className="w-14 h-14 rounded-full bg-white flex flex-col items-center justify-center shadow-inner">
-                                  <span className="text-sm font-bold text-[#0F172A] leading-none">{totalProv}</span>
-                                  <span className="text-[9px] text-[#64748B] mt-0.5">providers</span>
+                const totalUsers = operationalReport.userStatuses.reduce((s, u) => s + Number(u.count || 0), 0);
+                const roleTotal = roles.reduce((s, r) => s + Number(r.count || 0), 0);
+                const totalProv = operationalReport.providerVerifications.reduce(
+                  (s, p) => s + Number(p.count || 0),
+                  0
+                );
+
+                const opDonutCards = [
+                  {
+                    id: "userRoles",
+                    title: "User Types",
+                    subtitle: "User role distribution",
+                    unit: "users",
+                    totalBadge: totalUsers || roleTotal,
+                    displayTotal: roleTotal,
+                    topBar: "from-[#F97316] to-[#FB923C]",
+                    hoveredIdx: hoveredUserRoleIdx,
+                    setHoveredIdx: setHoveredUserRoleIdx,
+                    emptyText: "No user records in this period.",
+                    items: roles.map((r, idx) => {
+                      const pair = rolePalette[idx % rolePalette.length];
+                      return { label: r.role, count: Number(r.count || 0), color: pair.color, depth: pair.depth };
+                    }),
+                  },
+                  {
+                    id: "verifications",
+                    title: "Provider Verifications",
+                    subtitle: "Verification pipeline status",
+                    unit: "providers",
+                    totalBadge: totalProv,
+                    displayTotal: totalProv,
+                    topBar: "from-emerald-600 to-emerald-400",
+                    hoveredIdx: hoveredVerifIdx,
+                    setHoveredIdx: setHoveredVerifIdx,
+                    emptyText: "No provider verification records.",
+                    items: (operationalReport.providerVerifications || []).map((p) => {
+                      const pair = verifColorMap[p.status] || { color: "#F59E0B", depth: "#B45309" };
+                      return { label: p.status, count: Number(p.count || 0), color: pair.color, depth: pair.depth };
+                    }),
+                  },
+                ];
+
+                const totalDisp = operationalReport.disputes.reduce((s, d) => s + Number(d.count || 0), 0);
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {opDonutCards.map((card) => {
+                      const safeTotal = Math.max(card.displayTotal, 1);
+                      const r = 52;
+                      const cx = 72;
+                      const cy = 72;
+                      const circ = 2 * Math.PI * r;
+                      const nonZeroCount = card.items.filter((s) => s.count > 0).length;
+                      const gap = nonZeroCount > 1 ? 3 : 0;
+
+                      const slices = card.items.reduce<{
+                        items: Array<{
+                          label: string;
+                          count: number;
+                          color: string;
+                          depth: string;
+                          pct: number;
+                          visibleLen: number;
+                          offset: number;
+                        }>;
+                        cursor: number;
+                      }>(
+                        (acc, s) => {
+                          const ratio = card.displayTotal > 0 ? s.count / safeTotal : 0;
+                          const pct = Math.round(ratio * 1000) / 10;
+                          const segLen = ratio * circ;
+                          const visibleLen = segLen > 0 ? Math.max(segLen - gap, 2) : 0;
+                          acc.items.push({ ...s, pct, visibleLen, offset: -acc.cursor });
+                          acc.cursor += segLen;
+                          return acc;
+                        },
+                        { items: [], cursor: 0 }
+                      ).items;
+
+                      const activeSlice =
+                        card.hoveredIdx !== null && slices[card.hoveredIdx] ? slices[card.hoveredIdx] : null;
+
+                      return (
+                        <div
+                          key={card.id}
+                          className="relative overflow-hidden bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] flex flex-col"
+                        >
+                          <div className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${card.topBar}`} />
+                          <div className="flex items-start justify-between gap-3 mb-4">
+                            <div>
+                              <h2 className="text-base font-bold text-[#0F172A]">{card.title}</h2>
+                              <p className="text-xs text-[#64748B] mt-0.5">{card.subtitle}</p>
+                            </div>
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-[#475569] border border-[#E2E8F0] tabular-nums shrink-0">
+                              {card.totalBadge.toLocaleString()} total
+                            </span>
+                          </div>
+
+                          {slices.length === 0 ? (
+                            <div className="py-8 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                              <p className="text-xs font-semibold text-[#64748B]">{card.emptyText}</p>
+                            </div>
+                          ) : (
+                            <div
+                              className="flex-1 flex flex-col xl:flex-row items-center gap-5"
+                              onMouseLeave={() => card.setHoveredIdx(null)}
+                            >
+                              {/* 3D Tactile SVG Donut Chart */}
+                              <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                                <svg
+                                  viewBox="0 0 144 150"
+                                  className="w-full h-full overflow-visible drop-shadow-[0_10px_14px_rgba(15,23,42,0.16)]"
+                                  role="img"
+                                  aria-label={`${card.title} Pie Chart`}
+                                >
+                                  <defs>
+                                    <linearGradient id={`sheen-${card.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                                      <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.4" />
+                                      <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0" />
+                                    </linearGradient>
+                                  </defs>
+
+                                  <circle cx={cx} cy={cy + 5} r={r} fill="none" stroke="#CBD5E1" strokeWidth="18" />
+
+                                  {card.displayTotal > 0 &&
+                                    slices.map((slice, idx) => {
+                                      if (slice.visibleLen <= 0) return null;
+                                      const isHovered = card.hoveredIdx === idx;
+                                      const isDimmed = card.hoveredIdx !== null && !isHovered;
+                                      return (
+                                        <circle
+                                          key={`${slice.label}-depth`}
+                                          cx={cx}
+                                          cy={cy + 5}
+                                          r={r}
+                                          fill="none"
+                                          stroke={slice.depth}
+                                          strokeWidth={isHovered ? "21" : "18"}
+                                          strokeDasharray={`${slice.visibleLen} ${circ}`}
+                                          strokeDashoffset={slice.offset}
+                                          strokeLinecap="butt"
+                                          transform={`rotate(-90 ${cx} ${cy + 5})`}
+                                          className="pointer-events-none transition-all duration-200"
+                                          style={{ opacity: isDimmed ? 0.35 : 0.95 }}
+                                        />
+                                      );
+                                    })}
+
+                                  <circle cx={cx} cy={cy} r={r} fill="none" stroke="#F1F5F9" strokeWidth="18" />
+
+                                  {card.displayTotal > 0 &&
+                                    slices.map((slice, idx) => {
+                                      if (slice.visibleLen <= 0) return null;
+                                      const isHovered = card.hoveredIdx === idx;
+                                      const isDimmed = card.hoveredIdx !== null && !isHovered;
+                                      return (
+                                        <circle
+                                          key={slice.label}
+                                          cx={cx}
+                                          cy={cy}
+                                          r={r}
+                                          fill="none"
+                                          stroke={slice.color}
+                                          strokeWidth={isHovered ? "21" : "18"}
+                                          strokeDasharray={`${slice.visibleLen} ${circ}`}
+                                          strokeDashoffset={slice.offset}
+                                          strokeLinecap="butt"
+                                          transform={`rotate(-90 ${cx} ${cy})`}
+                                          className="cursor-pointer transition-all duration-200"
+                                          style={{ opacity: isDimmed ? 0.4 : 1 }}
+                                          onMouseEnter={() => card.setHoveredIdx(idx)}
+                                        />
+                                      );
+                                    })}
+
+                                  {card.displayTotal > 0 && (
+                                    <circle
+                                      cx={cx}
+                                      cy={cy}
+                                      r={r + 5}
+                                      fill="none"
+                                      stroke={`url(#sheen-${card.id})`}
+                                      strokeWidth="3"
+                                      className="pointer-events-none"
+                                    />
+                                  )}
+                                </svg>
+
+                                <div className="absolute w-[78px] h-[78px] -translate-y-0.5 rounded-full bg-gradient-to-b from-[#F8FAFC] to-white border border-white shadow-[inset_0_2px_6px_rgba(15,23,42,0.08)] flex flex-col items-center justify-center text-center pointer-events-none px-1.5">
+                                  {activeSlice ? (
+                                    <>
+                                      <span className="text-[9px] font-semibold uppercase tracking-wider text-[#64748B] leading-tight line-clamp-1 w-full">
+                                        {activeSlice.label}
+                                      </span>
+                                      <span className="text-sm font-extrabold text-[#0F172A] tabular-nums leading-tight mt-0.5">
+                                        {activeSlice.pct}%
+                                      </span>
+                                      <span className="text-[9px] font-semibold text-[#64748B] tabular-nums leading-none mt-0.5">
+                                        {activeSlice.count} {card.unit}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="text-[9px] font-semibold uppercase tracking-wider text-[#94A3B8] leading-none">
+                                        {card.unit}
+                                      </span>
+                                      <span className="text-sm font-extrabold text-[#0F172A] tabular-nums leading-tight mt-1">
+                                        {card.displayTotal.toLocaleString()}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
-                              <div className="flex-1 min-w-[160px] space-y-1.5">
-                                <p className="text-xs font-semibold text-[#64748B] mb-1">Verification Status</p>
-                                {operationalReport.providerVerifications.map((p) => {
-                                  const pct = Math.round((Number(p.count || 0) / denom) * 1000) / 10;
+
+                              <div className="flex-1 w-full space-y-1">
+                                {slices.map((slice, idx) => {
+                                  const isHovered = card.hoveredIdx === idx;
                                   return (
-                                    <div key={p.status} className="flex items-center justify-between text-xs">
-                                      <span className="inline-flex items-center gap-2 text-[#0F172A] font-medium">
+                                    <div
+                                      key={slice.label}
+                                      onMouseEnter={() => card.setHoveredIdx(idx)}
+                                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition-all cursor-default text-xs ${
+                                        isHovered
+                                          ? "bg-[#F8FAFC] border-[#CBD5E1] shadow-xs"
+                                          : "bg-transparent border-transparent hover:bg-[#F8FAFC]"
+                                      }`}
+                                    >
+                                      <span className="inline-flex items-center gap-2 text-[#475569] font-medium min-w-0">
                                         <span
                                           className="w-2.5 h-2.5 rounded-full shrink-0"
-                                          style={{ backgroundColor: getColor(p.status) }}
+                                          style={{ backgroundColor: slice.color }}
                                         />
-                                        {p.status}
+                                        <span className="truncate">{slice.label}</span>
                                       </span>
-                                      <span className="font-bold text-[#0F172A] tabular-nums">
-                                        {p.count} <span className="font-normal text-[#64748B]">({pct}%)</span>
+                                      <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A] tabular-nums shrink-0">
+                                        <span>{slice.count}</span>
+                                        <span className="min-w-[48px] text-center text-[11px] font-semibold text-[#64748B] bg-[#F1F5F9] px-1.5 py-0.5 rounded-md">
+                                          {slice.pct.toFixed(1)}%
+                                        </span>
                                       </span>
                                     </div>
                                   );
                                 })}
                               </div>
                             </div>
-                          );
-                        })()
-                      )}
-                    </div>
-                  );
-                })()}
+                          )}
+                        </div>
+                      );
+                    })}
 
-                <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-bold text-[#0F172A]">Ratings &amp; Reviews</h2>
-                      <p className="text-xs text-[#64748B]">Customer satisfaction score</p>
+                    <div className="relative overflow-hidden bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]">
+                      <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-500 to-amber-300" />
+                      <div className="flex items-start justify-between gap-3 mb-4">
+                        <div>
+                          <h2 className="text-base font-bold text-[#0F172A]">Ratings &amp; Reviews</h2>
+                          <p className="text-xs text-[#64748B] mt-0.5">Customer satisfaction score</p>
+                        </div>
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums shrink-0">
+                          {operationalReport.reviews.totalReviews} reviews
+                        </span>
+                      </div>
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="inline-flex items-center gap-2 font-medium text-[#0F172A]">
+                            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                            Average Rating
+                          </span>
+                          <span className="font-bold text-[#EA580C] tabular-nums">
+                            {operationalReport.reviews.averageRating} / 5
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#FB923C] to-[#EA580C] shadow-[0_2px_6px_rgba(249,115,22,0.32)] transition-all duration-300"
+                            style={{
+                              width: `${Math.min((Number(operationalReport.reviews.averageRating || 0) / 5) * 100, 100)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#FFF7ED] text-[#F97316] border border-[#FED7AA]">
-                      {operationalReport.reviews.totalReviews} reviews
-                    </span>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium text-[#0F172A]">Average Rating</span>
-                      <span className="font-bold text-[#F97316] tabular-nums">
-                        {operationalReport.reviews.averageRating} / 5
-                      </span>
-                    </div>
-                    <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#FB923C] to-[#EA580C] shadow-[0_2px_6px_rgba(249,115,22,0.35)] transition-all duration-300"
-                        style={{
-                          width: `${Math.min((Number(operationalReport.reviews.averageRating || 0) / 5) * 100, 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
 
-                {(() => {
-                  const totalDisp = operationalReport.disputes.reduce((s, d) => s + Number(d.count || 0), 0);
-                  return (
-                    <div className="bg-gradient-to-b from-white to-[#F8FAFC]/80 border border-[#E2E8F0] rounded-2xl p-5 shadow-[0_6px_20px_-4px_rgba(15,23,42,0.08)] hover:shadow-[0_10px_28px_-4px_rgba(15,23,42,0.12)] transition-shadow">
-                      <div className="flex items-center justify-between mb-4">
+                    <div className="relative overflow-hidden bg-gradient-to-b from-white via-white to-[#F8FAFC] border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]">
+                      <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-rose-500 to-rose-400" />
+                      <div className="flex items-start justify-between gap-3 mb-4">
                         <div>
                           <h2 className="text-base font-bold text-[#0F172A]">Disputes Breakdown</h2>
-                          <p className="text-xs text-[#64748B]">Disputes by category &amp; status</p>
+                          <p className="text-xs text-[#64748B] mt-0.5">Disputes by category &amp; status</p>
                         </div>
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]">
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-[#475569] border border-[#E2E8F0] tabular-nums shrink-0">
                           {totalDisp} total
                         </span>
                       </div>
                       {operationalReport.disputes.length === 0 ? (
-                        <p className="text-sm text-[#64748B] py-4 text-center">No disputes in this period.</p>
+                        <div className="py-5 text-center rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0]">
+                          <p className="text-xs font-semibold text-[#64748B]">No disputes in this period.</p>
+                        </div>
                       ) : (
                         <div className="space-y-3.5">
                           {operationalReport.disputes.map((d, idx) => {
                             const pct = Math.round((d.count / Math.max(totalDisp, 1)) * 1000) / 10;
                             return (
                               <div key={`${d.category}-${d.status}-${idx}`} className="space-y-1.5">
-                                <div className="flex items-center justify-between text-sm">
-                                  <span className="font-medium text-[#0F172A]">
-                                    {d.category} — {d.status}
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                  <span className="inline-flex items-center gap-2 font-medium text-[#0F172A] min-w-0">
+                                    <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                                    <span className="truncate">
+                                      {d.category} — {d.status}
+                                    </span>
                                   </span>
-                                  <span className="font-bold text-[#0F172A] tabular-nums">
-                                    {d.count} <span className="text-xs font-normal text-[#64748B]">({pct}%)</span>
+                                  <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A] tabular-nums shrink-0">
+                                    <span>{d.count}</span>
+                                    <span className="min-w-[48px] text-center text-[11px] font-semibold text-[#64748B] bg-[#F1F5F9] px-1.5 py-0.5 rounded-md">
+                                      {pct.toFixed(1)}%
+                                    </span>
                                   </span>
                                 </div>
                                 <div className="w-full h-2.5 rounded-full bg-[#E2E8F0]/70 shadow-inner overflow-hidden">
                                   <div
-                                    className="h-full rounded-full bg-gradient-to-r from-rose-400 to-rose-600 shadow-[0_2px_6px_rgba(244,63,94,0.35)] transition-all duration-300"
+                                    className="h-full rounded-full bg-gradient-to-r from-rose-400 to-rose-600 shadow-[0_2px_6px_rgba(244,63,94,0.32)] transition-all duration-300"
                                     style={{ width: `${Math.min(pct, 100)}%` }}
                                   />
                                 </div>
@@ -2546,28 +3371,38 @@ export function AnalyticsDashboard() {
                         </div>
                       )}
                     </div>
-                  );
-                })()}
-              </div>
+                  </div>
+                );
+              })()}
 
-              <div className="mt-5 bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
-                <span className="text-[#64748B]">Export operational report (Users, Verifications, Ratings, Disputes)</span>
-                <div className="flex items-center gap-2">
+              <div className="mt-5 bg-gradient-to-r from-white via-white to-[#FFF7ED]/50 border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 rounded-2xl p-4 sm:px-5 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.95)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-[#EA580C] shadow-xs flex items-center justify-center shrink-0">
+                    <Download className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#0F172A]">Export Operational Report</p>
+                    <p className="text-xs text-[#64748B] truncate">
+                      Includes Users, Provider Verifications, Ratings &amp; Disputes
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={handleExportCsv}
                     disabled={exporting}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] font-semibold hover:bg-[#FFF7ED] disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] font-semibold hover:bg-[#FFF7ED] hover:border-[#FED7AA] disabled:opacity-50 shadow-xs transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                     {exporting ? "Exporting..." : "Download CSV"}
                   </button>
                   <button
                     type="button"
                     onClick={handleDownloadOperationalPdf}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F97316] text-white font-semibold hover:bg-[#EA580C] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F97316] text-xs text-white font-semibold hover:bg-[#EA580C] shadow-sm transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <FileText className="w-3.5 h-3.5" />
                     Download PDF
                   </button>
                 </div>
