@@ -38,7 +38,10 @@ function getProviderList(response) {
   return [];
 }
 
-export default function ServiceDetailsPage() {
+export default function ServiceDetailsPage({
+  basePath = "/services",
+  showStandaloneHeader = true
+}) {
   const params = useParams();
   const serviceId = typeof params?.id === "string" ? params.id : "";
   const [serviceState, setServiceState] = useState({ id: null, data: null, loading: true, error: "" });
@@ -186,18 +189,20 @@ export default function ServiceDetailsPage() {
 
   return (
     <div className="min-h-screen bg-[#FFF7ED] text-[#0F172A]">
-      <header className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <Link href="/" className="text-2xl font-black text-[#0F172A]">
-            servi<span className="text-[#F97316]">Q</span>
-          </Link>
-          <nav className="flex items-center gap-4 text-xs font-semibold sm:text-sm">
-            <Link href="/" className="text-[#64748B] hover:text-[#EA580C]">Home</Link>
-            <Link href="/services" className="text-[#64748B] hover:text-[#EA580C]">Marketplace</Link>
-            <span className="text-[#EA580C]">Service details</span>
-          </nav>
-        </div>
-      </header>
+      {showStandaloneHeader && (
+        <header className="border-b border-[#E2E8F0] bg-white">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+            <Link href="/" className="text-2xl font-black text-[#0F172A]">
+              servi<span className="text-[#F97316]">Q</span>
+            </Link>
+            <nav className="flex items-center gap-4 text-xs font-semibold sm:text-sm">
+              <Link href="/" className="text-[#64748B] hover:text-[#EA580C]">Home</Link>
+              <Link href={basePath} className="text-[#64748B] hover:text-[#EA580C]">Marketplace</Link>
+              <span className="text-[#EA580C]">Service details</span>
+            </nav>
+          </div>
+        </header>
+      )}
 
       <main className="mx-auto max-w-7xl px-5 pb-12 pt-7 sm:px-8">
         {serviceLoading ? (
@@ -215,7 +220,7 @@ export default function ServiceDetailsPage() {
           </div>
         ) : service ? (
           <>
-            <Link href="/services" className="text-sm font-semibold text-[#EA580C] hover:underline">← Browse services</Link>
+            <Link href={basePath} className="text-sm font-semibold text-[#EA580C] hover:underline">← Back to Services</Link>
 
             <article className="mt-4 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
               {images.length > 0 && (
