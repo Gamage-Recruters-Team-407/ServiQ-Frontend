@@ -23,20 +23,8 @@ export const serviceService = {
 
   // Services Catalogue & Discovery
   getServices: (params = {}) => apiClient(`/services${buildQuery(params)}`),
-  // Discovery & Search
-  getCategories: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return apiClient(`/categories${query ? `?${query}` : ""}`);
-  },
-  getServices: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return apiClient(`/services${query ? `?${query}` : ""}`);
-  },
   getServiceById: (id) => apiClient(`/services/${id}`),
-  discoverProviders: (params = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return apiClient(`/providers/discover${query ? `?${query}` : ""}`);
-  },
+  discoverProviders: (params = {}) => apiClient(`/providers/discover${buildQuery(params)}`),
 
   // Customer-facing provider catalog (Active + Verified + profile complete)
   getPublicProviders: () => apiClient("/publicproviders"),
