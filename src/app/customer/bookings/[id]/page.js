@@ -397,6 +397,12 @@ export default function CustomerBookingDetailsPage() {
               <p className="text-sm text-[#64748B]">No actions are available for this booking right now.</p>
             )}
           </Card>
+          <Link
+            href={`/customer/messages?bookingId=${encodeURIComponent(String(id))}`}
+            className="block rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-center text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+          >
+            Message provider
+          </Link>
         </aside>
       </div>
 

@@ -281,6 +281,12 @@ export default function ProviderBookingDetailsPage() {
               </p>
             )}
           </Card>
+          <Link
+            href={`/provider/messages?bookingId=${encodeURIComponent(String(id))}`}
+            className="block rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-center text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+          >
+            Message customer
+          </Link>
         </aside>
       </div>
 
