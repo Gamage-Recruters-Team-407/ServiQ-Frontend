@@ -52,5 +52,33 @@ export const adminService = {
     apiClient(`/admin/categories/${categoryId}/status`, {
       method: "PATCH",
       body: { status, reason }
-    })
+    }),
+  getAnalyticsOverview: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/admin/analytics/overview${query ? `?${query}` : ""}`);
+  },
+  getBookingReport: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/admin/analytics/bookings${query ? `?${query}` : ""}`);
+  },
+  getFinancialReport: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/admin/analytics/financials${query ? `?${query}` : ""}`);
+  },
+  getOperationalReport: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/admin/analytics/operations${query ? `?${query}` : ""}`);
+  },
+  exportAnalyticsCsv: async (params = {}) => {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+    const token = typeof window !== "undefined" ? localStorage.getItem("serviq_token") : null;
+    const query = new URLSearchParams(params).toString();
+    const response = await fetch(`${baseUrl}/admin/analytics/export${query ? `?${query}` : ""}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!response.ok) {
+      throw new Error(`Export failed with status ${response.status}`);
+    }
+    return response.text();
+  }
 };

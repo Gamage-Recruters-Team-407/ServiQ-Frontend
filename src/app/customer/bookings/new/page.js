@@ -83,8 +83,9 @@ export default function CreateBookingPage() {
 
 function CreateBookingForm() {
   const searchParams = useSearchParams();
-  const serviceId = searchParams.get("service_id") || "";
-  const providerId = searchParams.get("provider_id") || "";
+  // Accept both styles: service_id / serviceId and provider_id / providerId
+  const serviceId = searchParams.get("service_id") || searchParams.get("serviceId") || "";
+  const providerId = searchParams.get("provider_id") || searchParams.get("providerId") || "";
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});

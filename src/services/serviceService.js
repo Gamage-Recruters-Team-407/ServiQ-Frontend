@@ -25,6 +25,9 @@ export const serviceService = {
   getServices: (params = {}) => apiClient(`/services${buildQuery(params)}`),
   getServiceById: (id) => apiClient(`/services/${id}`),
 
+  // Customer-facing provider catalog (Active + Verified + profile complete)
+  getPublicProviders: () => apiClient("/publicproviders"),
+
   // Provider Comparison
   compareProviders: (providerIds = []) => {
     const ids = providerIds.join(",");

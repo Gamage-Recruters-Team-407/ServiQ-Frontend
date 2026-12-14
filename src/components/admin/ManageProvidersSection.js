@@ -14,9 +14,10 @@ import {
 } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
 import ChangeStatusModal from "@/components/admin/ChangeStatusModal";
-import { adminService } from "@/services/adminService";
+import ProviderActivitySection from "@/components/admin/ProviderActivitySection";
 import { apiClient } from "@/services/api";
 import { providerService } from "@/services/providerService";
+import { formatProviderCode } from "@/utils/adminResourceCode";
 
 const VERIFICATION_BADGE = {
   "Not Submitted": { pill: "bg-[#F1F5F9] text-[#64748B]", dot: "bg-[#64748B]" },
@@ -38,36 +39,135 @@ function getInitials(firstName = "", lastName = "") {
   return `${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase() || "PR";
 }
 
-export default function ManageProvidersSection({ onToast }) {
+function toReviewDocuments(documents = []) {
+  return documents.map((doc) => ({
+    id: doc.id,
+    name: doc.label || doc.document_type,
+    uploaded: doc.uploaded_at ? new Date(doc.uploaded_at).toLocaleDateString("en-GB") : "\u2014",
+    state: doc.review_status === "Valid" ? "valid" : doc.review_status === "Invalid" ? "invalid" : "pending"
+  }));
+}
+
+const PAGE_SIZE = 12;
+const EMPTY_PROVIDER_LIST = { total: 0, totalPages: 1, counts: {} };
+const REVIEWABLE_VERIFICATION_STATUSES = ["Pending", "Under Review"];
+const PROVIDER_ACCOUNT_CARDS = ["Active", "Inactive", "Restricted", "Suspended"];
+const PROVIDER_COUNT_FILTERS = [
+  ...PROVIDER_ACCOUNT_CARDS.map((status) => [status, { status }]),
+  ...[...REVIEWABLE_VERIFICATION_STATUSES, "Rejected"].map((verification) => [verification, { verification }])
+];
+
+function toProviderRow(item, legacyNames) {
+  const names = Array.isArray(item.service_categories)
+    ? item.service_categories.map((category) => category.name)
+    : legacyNames?.[item.id] ?? [];
+
+  return {
+    id: item.id,
+    code: formatProviderCode(item.id) || item.id,
+    initials: getInitials(...(item.name || "").split(/\s+/, 2)),
+    name: item.name || item.email || "Provider",
+    city: item.city || "\u2014",
+    type: item.provider_type,
+    category: names.join(", ") || "\u2014",
+    categoryNames: names,
+    rating: item.rating_average ?? "\u2014",
+    verification: item.verification_status,
+    status: item.account_status,
+    profileLoaded: false,
+    experience: "\u2014",
+    email: item.email,
+    phone: "\u2014",
+    skills: [],
+    bio: "",
+    documents: []
+  };
+}
+
+async function readProviderPages(firstPage, params, isActive) {
+  const items = [...firstPage.items];
+  for (let nextPage = 2; isActive() && nextPage <= firstPage.total_pages; nextPage += 1) {
+    const result = await providerService.listProviders({ ...params, page: nextPage });
+    items.push(...result.items);
+  }
+  return Array.from(new Map(items.map((item) => [item.id, item])).values());
+}
+
+async function loadProviderList(params, { categoryName, isQueue, isActive }) {
+  const result = await providerService.listProviders(params);
+  const usesLegacyRows = result.items.some((item) => !Array.isArray(item.service_categories));
+  if (!isActive()) return null;
+
+  if (usesLegacyRows && params.category) {
+    const legacyParams = { ...params, page: 1, limit: 50 };
+    const [firstPage, { data: legacyNames }] = await Promise.all([
+      providerService.listProviders(legacyParams),
+      apiClient("/admin/provider-category-names")
+    ]);
+    const items = await readProviderPages(firstPage, legacyParams, isActive);
+    const matching = items.map((item) => toProviderRow(item, legacyNames))
+      .filter((provider) => provider.categoryNames.includes(categoryName));
+    const offset = (params.page - 1) * params.limit;
+    return {
+      rows: matching.slice(offset, offset + params.limit),
+      total: matching.length,
+      totalPages: Math.max(1, Math.ceil(matching.length / params.limit)),
+      counts: result.counts
+    };
+  }
+
+  const names = usesLegacyRows ? await apiClient("/admin/provider-category-names") : null;
+  const items = isQueue ? await readProviderPages(result, params, isActive) : result.items;
+  return {
+    rows: items.map((item) => toProviderRow(item, names?.data)),
+    total: result.total,
+    totalPages: result.total_pages,
+    counts: result.counts
+  };
+}
+
+export default function ManageProvidersSection({ onToast, openVerificationQueue = false, initialVerificationProviderId = null }) {
   const [providerRecords, setProviderRecords] = useState([]);
-  const [categoryNames, setCategoryNames] = useState({});
-  const [categoryNamesError, setCategoryNamesError] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [categoryError, setCategoryError] = useState("");
+  const [list, setList] = useState(EMPTY_PROVIDER_LIST);
+  const [statusCounts, setStatusCounts] = useState({});
+  const [reload, setReload] = useState(0);
   const [bookingCounts, setBookingCounts] = useState(null);
   const [bookingCountsError, setBookingCountsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [subTab, setSubTab] = useState("All");
+  const [subTab, setSubTab] = useState(openVerificationQueue ? "Pending verification" : "All");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 12;
+  const isQueue = subTab === "Pending verification";
+  const categoryName = categories.find((category) => category.id === categoryFilter)?.name;
+  const providerType = subTab === "Individual" || subTab === "Business" ? subTab : "";
+  const listPage = isQueue ? 1 : page;
+  const listCategory = isQueue ? "" : categoryFilter;
+  const listStatus = isQueue || statusFilter === "All" ? "" : statusFilter;
+  const listSearch = isQueue ? "" : search.trim();
 
   const [viewingProvider, setViewingProvider] = useState(null);
   const [statusModalProvider, setStatusModalProvider] = useState(null);
   const [submittingStatus, setSubmittingStatus] = useState(false);
 
   const [queueSearch, setQueueSearch] = useState("");
+  const [queueStatus, setQueueStatus] = useState("pending");
   const [queueTypeFilter, setQueueTypeFilter] = useState("All");
   const [queueSort, setQueueSort] = useState("oldest");
   const [selectedQueueId, setSelectedQueueId] = useState(null);
+  const [linkedProviderId, setLinkedProviderId] = useState(initialVerificationProviderId);
   const [docDecisions, setDocDecisions] = useState({});
   const [checklist, setChecklist] = useState({
     identity: false,
     qualification: false,
     contact: false
   });
-  const [internalNote, setInternalNote] = useState("");
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [confirmingRejectId, setConfirmingRejectId] = useState(null);
   const [submittingReview, setSubmittingReview] = useState(false);
 
   useEffect(() => {
@@ -76,46 +176,53 @@ export default function ManageProvidersSection({ onToast }) {
       setLoading(true);
       setError("");
       try {
-        const firstPage = await providerService.listProviders({ limit: 50 });
-        const items = [...firstPage.items];
-        for (let page = 2; active && page <= firstPage.total_pages; page += 1) {
-          const result = await providerService.listProviders({ page, limit: 50 });
-          items.push(...result.items);
+        const params = {
+          type: providerType,
+          status: listStatus,
+          category: listCategory,
+          search: listSearch,
+          page: listPage,
+          limit: isQueue ? 50 : PAGE_SIZE
+        };
+        const result = await loadProviderList(params, { categoryName, isQueue, isActive: () => active });
+        if (!active || !result) return;
+        if (!isQueue && listPage > result.totalPages) {
+          setPage(result.totalPages);
+          return;
         }
-        if (!active) return;
-        const mapped = Array.from(new Map(items.map((item) => [item.id, item])).values()).map((item) => ({
-          id: item.id,
-          code: `PR-${item.id.slice(-6).toUpperCase()}`,
-          initials: getInitials(...(item.name || "").split(/\s+/, 2)),
-          name: item.name || item.email || "Provider",
-          city: item.city || "\u2014",
-          type: item.provider_type,
-          rating: item.rating_average ?? "\u2014",
-          verification: item.verification_status,
-          status: item.account_status,
-          profileLoaded: false,
-          experience: "\u2014",
-          email: item.email,
-          phone: "\u2014",
-          skills: [],
-          bio: "",
-          documents: []
-        }));
-        setProviderRecords(mapped);
+        const { rows, total, totalPages, counts } = result;
+        setProviderRecords(rows);
+        setList({ total, totalPages, counts: counts ?? {} });
       } catch (err) {
         if (active) {
           setError(err.message || "Failed to load providers.");
           setProviderRecords([]);
+          setList(EMPTY_PROVIDER_LIST);
         }
       } finally {
         if (active) setLoading(false);
       }
     }
-    loadProviders();
+    const timer = setTimeout(loadProviders, listSearch ? 250 : 0);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, []);
+  }, [categoryName, isQueue, listCategory, listPage, listSearch, listStatus, providerType, reload]);
+
+  useEffect(() => {
+    if (isQueue) return;
+    let active = true;
+    Promise.allSettled(PROVIDER_COUNT_FILTERS.map(async ([key, filter]) => {
+      const { total } = await providerService.listProviders({ ...filter, limit: 1 });
+      return [key, total];
+    })).then((results) => {
+      if (active) {
+        setStatusCounts(Object.fromEntries(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : [])));
+      }
+    });
+    return () => { active = false; };
+  }, [isQueue, reload]);
 
   useEffect(() => {
     let active = true;
@@ -127,12 +234,13 @@ export default function ManageProvidersSection({ onToast }) {
         if (active) setBookingCountsError(true);
       });
 
-    apiClient("/admin/provider-category-names")
+    apiClient("/providers/categories")
       .then(({ data }) => {
-        if (active) setCategoryNames(data);
+        if (!Array.isArray(data)) throw new Error("Provider categories were not returned.");
+        if (active) setCategories(data);
       })
-      .catch(() => {
-        if (active) setCategoryNamesError(true);
+      .catch((err) => {
+        if (active) setCategoryError(err.message || "Unable to load active categories.");
       });
 
     return () => {
@@ -140,53 +248,24 @@ export default function ManageProvidersSection({ onToast }) {
     };
   }, []);
 
-  const providers = useMemo(() => providerRecords.map((provider) => {
-    const names = categoryNames[provider.id] ?? [];
-    return { ...provider, categoryNames: names, category: names.join(", ") || "\u2014" };
-  }), [providerRecords, categoryNames]);
+  const awaitingCount = REVIEWABLE_VERIFICATION_STATUSES.every((status) => Number.isInteger(statusCounts[status]))
+    ? statusCounts.Pending + statusCounts["Under Review"]
+    : null;
+  const counts = {
+    All: list.counts.all,
+    Individual: list.counts.individual,
+    Business: list.counts.business,
+    "Pending verification": isQueue
+      ? providerRecords.filter((provider) => REVIEWABLE_VERIFICATION_STATUSES.includes(provider.verification)).length
+      : awaitingCount
+  };
 
-  const counts = useMemo(() => {
-    return {
-      All: providers.length,
-      Individual: providers.filter((p) => p.type === "Individual").length,
-      Business: providers.filter((p) => p.type === "Business").length,
-      "Pending verification": providers.filter(
-        (p) => p.verification === "Pending" || p.verification === "Under Review"
-      ).length
-    };
-  }, [providers]);
-
-  const categories = useMemo(() => {
-    const names = new Set(providers.flatMap((provider) => provider.categoryNames));
-    return ["All", ...Array.from(names).sort((a, b) => a.localeCompare(b))];
-  }, [providers]);
-
-  const filteredProviders = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return providers.filter((p) => {
-      if (subTab === "Individual" && p.type !== "Individual") return false;
-      if (subTab === "Business" && p.type !== "Business") return false;
-      if (statusFilter !== "All" && p.status !== statusFilter) return false;
-      if (categoryFilter !== "All" && !p.categoryNames.includes(categoryFilter)) return false;
-      if (q) {
-        const match =
-          p.name.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          p.city.toLowerCase().includes(q) ||
-          p.code.toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [providers, subTab, search, statusFilter, categoryFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredProviders.length / pageSize));
-  const paginatedProviders = filteredProviders.slice((page - 1) * pageSize, page * pageSize);
-
-  const pendingQueue = useMemo(() => {
+  const verificationQueue = useMemo(() => {
     const q = queueSearch.trim().toLowerCase();
-    const queue = providers
-      .filter((p) => p.verification === "Pending" || p.verification === "Under Review")
+    const queue = providerRecords
+      .filter((p) => queueStatus === "rejected"
+        ? p.verification === "Rejected"
+        : REVIEWABLE_VERIFICATION_STATUSES.includes(p.verification))
       .filter((p) => (queueTypeFilter === "All" ? true : p.type === queueTypeFilter))
       .filter((p) => {
         if (!q) return true;
@@ -197,10 +276,11 @@ export default function ManageProvidersSection({ onToast }) {
         );
       });
     return queueSort === "oldest" ? queue.reverse() : queue;
-  }, [providers, queueSearch, queueTypeFilter, queueSort]);
+  }, [providerRecords, queueSearch, queueStatus, queueTypeFilter, queueSort]);
 
-  const selectedPending =
-    pendingQueue.find((p) => p.id === selectedQueueId) || pendingQueue[0] || null;
+  const selectedPending = linkedProviderId
+    ? verificationQueue.find((provider) => provider.id === linkedProviderId) || null
+    : verificationQueue.find((provider) => provider.id === selectedQueueId) || verificationQueue[0] || null;
 
   const profileTarget = viewingProvider || (subTab === "Pending verification" ? selectedPending : null);
   const profileTargetId = profileTarget?.id;
@@ -219,20 +299,15 @@ export default function ManageProvidersSection({ onToast }) {
           profileLoaded: true,
           type: profile.provider_type,
           city: profile.city || "\u2014",
+          serviceArea: [...new Set([profile.area, profile.city, profile.district].filter(Boolean))].join(", "),
           experience: years == null ? "\u2014" : `${years} ${years === 1 ? "year" : "years"}`,
           bio: profile.bio || "",
           phone: profile.phone_number || "\u2014",
           verification: profile.verification_status,
+          savedRejectionReason: profile.verification_rejection_reason,
           status: profile.account_status,
           rating: profile.rating_average ?? "\u2014",
-          documents: (profile.documents || []).map((doc) => ({
-            id: doc.id,
-            name: doc.label || doc.document_type,
-            uploaded: doc.uploaded_at
-              ? new Date(doc.uploaded_at).toLocaleDateString("en-GB")
-              : "\u2014",
-            state: "pending"
-          }))
+          documents: toReviewDocuments(profile.documents)
         };
 
         setProviderRecords((prev) =>
@@ -265,17 +340,25 @@ export default function ManageProvidersSection({ onToast }) {
   };
 
   const handleSelectQueueProvider = (prov) => {
+    setLinkedProviderId(null);
     setSelectedQueueId(prov?.id ?? null);
     setDocDecisions({});
     setChecklist({ identity: false, qualification: false, contact: false });
-    setInternalNote("");
+    setRejectionReason("");
+    setConfirmingRejectId(null);
   };
 
   const handleSetDocState = (docId, state) => {
     setDocDecisions((prev) => ({ ...prev, [docId]: state }));
+    setConfirmingRejectId(null);
   };
 
-  const canReview = Boolean(selectedPending?.profileLoaded && selectedPending.documents.length > 0);
+  const isRejectedReview = selectedPending?.verification === "Rejected";
+  const canReview = Boolean(
+    selectedPending?.profileLoaded &&
+    REVIEWABLE_VERIFICATION_STATUSES.includes(selectedPending.verification) &&
+    selectedPending.documents.length > 0
+  );
   const allDocsMarkedValid = selectedPending
     ? selectedPending.documents.every(
         (d) => (docDecisions[d.id] ?? d.state) === "valid"
@@ -283,10 +366,23 @@ export default function ManageProvidersSection({ onToast }) {
     : false;
   const allChecksTicked = checklist.identity && checklist.qualification && checklist.contact;
   const canApprove = Boolean(canReview && allDocsMarkedValid && allChecksTicked);
+  const invalidDocuments = selectedPending?.documents.filter((doc) => (docDecisions[doc.id] ?? doc.state) === "invalid") ?? [];
+  const confirmingReject = Boolean(selectedPending && confirmingRejectId === selectedPending.id);
+
+  const prepareRejection = () => {
+    if (rejectionReason.trim().length < 3) {
+      onToast("Enter a reason of at least 3 characters so the provider knows what to fix.");
+      document.getElementById("provider-rejection-reason")?.focus();
+      return;
+    }
+    setConfirmingRejectId(selectedPending.id);
+  };
 
   const handleVerificationDecision = async (action) => {
-    if (!canReview || submittingReview || (action === "approve" && !canApprove)) return;
-    const reason = internalNote.trim();
+    if (!canReview || submittingReview) return;
+    if (action === "approve" && (!canApprove || confirmingReject)) return;
+    if (action === "reject" && !confirmingReject) return;
+    const reason = action === "reject" ? rejectionReason.trim() : undefined;
     if (action === "reject" && reason.length < 3) {
       onToast("Enter a reason of at least 3 characters so the provider knows what to fix.");
       return;
@@ -294,19 +390,33 @@ export default function ManageProvidersSection({ onToast }) {
 
     setSubmittingReview(true);
     try {
-      const result = await providerService.reviewVerification(selectedPending.id, { action, reason });
+      const result = await providerService.reviewVerification(selectedPending.id, {
+        action,
+        ...(action === "reject" && {
+          reason,
+          ...(invalidDocuments.length > 0 && { invalid_document_ids: invalidDocuments.map((doc) => doc.id) })
+        })
+      });
       setProviderRecords((prev) =>
         prev.map((provider) => provider.id === selectedPending.id
-          ? { ...provider, verification: result.verification_status, status: result.account_status }
+          ? {
+              ...provider,
+              verification: result.verification_status,
+              status: result.account_status,
+              savedRejectionReason: result.verification_rejection_reason,
+              documents: toReviewDocuments(result.documents)
+            }
           : provider)
       );
 
       onToast(action === "approve"
         ? `${selectedPending.name} verified.`
         : `${selectedPending.name} verification rejected.`);
+      setLinkedProviderId(null);
       setDocDecisions({});
       setChecklist({ identity: false, qualification: false, contact: false });
-      setInternalNote("");
+      setRejectionReason("");
+      setConfirmingRejectId(null);
     } catch (err) {
       onToast(err.message || "Failed to submit verification decision.");
     } finally {
@@ -315,16 +425,20 @@ export default function ManageProvidersSection({ onToast }) {
   };
 
   const handleConfirmProviderStatus = async ({ status, reason }) => {
+    if (!statusModalProvider || submittingStatus) return;
+
     const providerId = statusModalProvider.id;
     setSubmittingStatus(true);
     try {
-      const provider = await providerService.getProviderDetail(providerId);
-      const response = await adminService.updateUserStatus(provider.user_id, status, reason);
+      const updatedProvider = await providerService.changeProviderStatus(providerId, { status, reason });
       setProviderRecords((prev) =>
-        prev.map((p) => (p.id === providerId ? { ...p, status: response.data.account_status } : p))
+        prev.map((provider) => provider.id === providerId
+          ? { ...provider, status: updatedProvider.account_status }
+          : provider)
       );
       setStatusModalProvider(null);
-      onToast(`Provider status updated to ${status}.`);
+      setReload((value) => value + 1);
+      onToast(`Provider status updated to ${updatedProvider.account_status}.`);
     } catch (err) {
       onToast(err.message || "Failed to update provider status.");
     } finally {
@@ -332,8 +446,16 @@ export default function ManageProvidersSection({ onToast }) {
     }
   };
 
-  const approvedCount = providers.filter((p) => p.verification === "Verified").length;
-  const rejectedCount = providers.filter((p) => p.verification === "Rejected").length;
+  const approvedCount = providerRecords.filter((p) => p.verification === "Verified").length;
+  const rejectedCount = providerRecords.filter((p) => p.verification === "Rejected").length;
+
+  function openVerificationQueueWithStatus(status) {
+    handleSelectQueueProvider(null);
+    setQueueSearch("");
+    setQueueTypeFilter("All");
+    setQueueStatus(status);
+    setSubTab("Pending verification");
+  }
 
   if (subTab === "Pending verification") {
     return (
@@ -348,23 +470,31 @@ export default function ManageProvidersSection({ onToast }) {
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to Manage Providers
             </button>
-            <h2 className="text-xl font-bold text-[#0F172A]">
-              Pending <span className="text-[#F97316]">Verification</span>
-            </h2>
+            <h2 className="text-xl font-bold text-[#0F172A]">Provider <span className="text-[#F97316]">Verification</span></h2>
             <p className="text-xs text-[#64748B]">
-              Review newly registered providers before they can appear in the marketplace.
+              Review submitted documents and inspect previous rejections.
             </p>
           </div>
 
-          <select
-            aria-label="Sort verification queue"
-            value={queueSort}
-            onChange={(e) => setQueueSort(e.target.value)}
-            className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#F97316]"
-          >
-            <option value="oldest">Oldest first</option>
-            <option value="newest">Newest first</option>
-          </select>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={loading || submittingReview}
+              onClick={() => { handleSelectQueueProvider(null); setReload((value) => value + 1); }}
+              className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#9A3412] hover:bg-[#FFF7ED] disabled:opacity-50"
+            >
+              Refresh queue
+            </button>
+            <select
+              aria-label="Sort verification queue"
+              value={queueSort}
+              onChange={(e) => setQueueSort(e.target.value)}
+              className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#F97316]"
+            >
+              <option value="oldest">Oldest first</option>
+              <option value="newest">Newest first</option>
+            </select>
+          </div>
         </div>
 
         {error && <p role="alert" className="text-sm text-[#DC2626]">{error}</p>}
@@ -372,27 +502,27 @@ export default function ManageProvidersSection({ onToast }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             title="Awaiting review"
-            value={counts["Pending verification"]}
+            value={loading ? "\u2014" : counts["Pending verification"]}
             change="In the queue now"
             changeTone="neutral"
             icon={Clock}
           />
           <StatCard
             title="Total providers"
-            value={providers.length}
+            value={counts.All ?? "\u2014"}
             change="Registered accounts"
             changeTone="neutral"
             icon={Clock}
           />
           <StatCard
             title="Approved"
-            value={approvedCount}
+            value={loading ? "\u2014" : approvedCount}
             change="Providers verified"
             icon={CheckCircle2}
           />
           <StatCard
             title="Rejected"
-            value={rejectedCount}
+            value={loading ? "\u2014" : rejectedCount}
             change="Did not pass review"
             changeTone="danger"
             icon={AlertTriangle}
@@ -404,8 +534,18 @@ export default function ManageProvidersSection({ onToast }) {
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0F172A]">Verification queue</h3>
               <span className="px-2 py-0.5 rounded-full bg-[#FFEDD5] text-[#EA580C] text-[11px] font-semibold">
-                {pendingQueue.length} pending
+                {verificationQueue.length} {queueStatus === "rejected" ? "rejected" : "pending"}
               </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" aria-label="Verification queue status" role="group">
+              {[["pending", "Awaiting review"], ["rejected", "Rejected"]].map(([value, label]) => (
+                <button key={value} type="button" disabled={submittingReview} aria-pressed={queueStatus === value}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${queueStatus === value ? "bg-[#F97316] text-white" : "bg-[#FFF7ED] text-[#9A3412]"}`}
+                  onClick={() => { handleSelectQueueProvider(null); setQueueStatus(value); }}>
+                  {label}
+                </button>
+              ))}
             </div>
 
             <div className="relative">
@@ -437,12 +577,12 @@ export default function ManageProvidersSection({ onToast }) {
             </div>
 
             <div className="divide-y divide-[#E2E8F0] -mx-1">
-              {pendingQueue.length === 0 ? (
+              {verificationQueue.length === 0 ? (
                 <p className="py-8 text-center text-xs text-[#64748B]">
-                  No providers awaiting verification.
+                  {loading ? "Loading verification queue..." : queueStatus === "rejected" ? "No rejected providers match these filters." : "No providers awaiting verification."}
                 </p>
               ) : (
-                pendingQueue.map((prov) => {
+                verificationQueue.map((prov) => {
                   const isSelected = selectedPending?.id === prov.id;
                   return (
                     <button
@@ -473,14 +613,16 @@ export default function ManageProvidersSection({ onToast }) {
             </div>
           </div>
 
-          <div className="lg:col-span-8 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white shadow-sm lg:col-span-8">
             {!selectedPending ? (
               <p className="py-16 text-center text-sm text-[#64748B]">
-                Select a provider from the queue to review their profile and documents.
+                {linkedProviderId && !loading
+                  ? "This provider is not in the current queue view. Select a provider to review their documents."
+                  : "Select a provider from the queue to review their profile and documents."}
               </p>
             ) : (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+              <div className="divide-y divide-[#E2E8F0]">
+                <div className="flex flex-col gap-4 px-4 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
                   <div className="flex items-start gap-3">
                     <span className="w-11 h-11 rounded-full bg-[#FFEDD5] text-[#EA580C] text-sm font-bold flex items-center justify-center shrink-0">
                       {selectedPending.initials}
@@ -492,27 +634,25 @@ export default function ManageProvidersSection({ onToast }) {
                       <p className="text-xs text-[#64748B]">
                         {selectedPending.code} · {selectedPending.type} provider
                       </p>
-                      <span className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFEDD5] text-[#B45309] text-[11px] font-semibold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]" />
-                        {selectedPending.verification === "Under Review"
-                          ? "Under Review"
-                          : "Pending Verification"}
+                      <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${(VERIFICATION_BADGE[selectedPending.verification] || VERIFICATION_BADGE.Pending).pill}`}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                        {selectedPending.verification === "Pending" ? "Pending Verification" : selectedPending.verification}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div hidden={isRejectedReview} className={isRejectedReview ? undefined : "flex flex-wrap items-center gap-2"}>
                     <button
                       type="button"
-                      disabled={!canReview || submittingReview}
-                      onClick={() => handleVerificationDecision("reject")}
+                      disabled={!canReview || submittingReview || confirmingReject}
+                      onClick={prepareRejection}
                       className="px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                     >
                       Reject
                     </button>
                     <button
                       type="button"
-                      disabled={!canApprove || submittingReview}
+                      disabled={!canApprove || submittingReview || confirmingReject}
                       onClick={() => handleVerificationDecision("approve")}
                       className="px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-xs font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
@@ -521,34 +661,49 @@ export default function ManageProvidersSection({ onToast }) {
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                {isRejectedReview && (
+                  <section className="space-y-1.5 bg-[#FEF2F2] px-4 py-4 text-sm text-[#991B1B] sm:px-6">
+                    <h4 className="font-semibold">Waiting for resubmission</h4>
+                    <p>The provider will return to Awaiting review after uploading the required documents again.</p>
+                    {selectedPending.savedRejectionReason && <p className="whitespace-pre-wrap break-words"><strong>Rejection reason:</strong> {selectedPending.savedRejectionReason}</p>}
+                  </section>
+                )}
+
+                {confirmingReject && (
+                  <section aria-labelledby="confirm-provider-rejection" className="space-y-3 bg-[#FFF7ED] px-4 py-4 text-sm text-[#475569] sm:px-6">
+                    <h4 id="confirm-provider-rejection" className="font-semibold text-[#0F172A]">Reject verification for {selectedPending.name}?</h4>
+                    <p>{invalidDocuments.length ? "The provider must re-upload these documents. All other documents will be marked as valid." : "The provider must re-upload all documents."}</p>
+                    <ul className="list-disc space-y-1 pl-5">
+                      {(invalidDocuments.length ? invalidDocuments : selectedPending.documents).map((doc) => <li key={doc.id}>{doc.name}</li>)}
+                    </ul>
+                    <p className="whitespace-pre-wrap break-words"><strong>Reason:</strong> {rejectionReason.trim()}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={submittingReview} className="rounded-lg bg-[#DC2626] px-3 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50" onClick={() => handleVerificationDecision("reject")}>
+                        {submittingReview ? "Submitting..." : "Confirm rejection"}
+                      </button>
+                      <button type="button" disabled={submittingReview} className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] disabled:opacity-50" onClick={() => setConfirmingRejectId(null)}>Cancel</button>
+                    </div>
+                  </section>
+                )}
+
+                <section aria-labelledby="provider-review-profile" className="space-y-3 px-4 py-4 sm:px-6">
+                  <h4 id="provider-review-profile" className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                     Profile
                   </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6 text-sm">
-                    <div className="flex justify-between sm:justify-start sm:gap-4">
-                      <span className="text-[#64748B] w-28">Category</span>
-                      <span className="font-medium text-[#0F172A]">{selectedPending.category}</span>
-                    </div>
-                    <div className="flex justify-between sm:justify-start sm:gap-4">
-                      <span className="text-[#64748B] w-28">Service area</span>
-                      <span className="font-medium text-[#0F172A]">
-                        {selectedPending.city} &amp; surrounding areas
-                      </span>
-                    </div>
-                    <div className="flex justify-between sm:justify-start sm:gap-4">
-                      <span className="text-[#64748B] w-28">Experience</span>
-                      <span className="font-medium text-[#0F172A]">{selectedPending.experience}</span>
-                    </div>
-                    <div className="flex justify-between sm:justify-start sm:gap-4">
-                      <span className="text-[#64748B] w-28">Email</span>
-                      <span className="font-medium text-[#0F172A]">{selectedPending.email}</span>
-                    </div>
-                    <div className="flex justify-between sm:justify-start sm:gap-4">
-                      <span className="text-[#64748B] w-28">Phone</span>
-                      <span className="font-medium text-[#0F172A]">{selectedPending.phone}</span>
-                    </div>
-                  </div>
+                  <dl className="space-y-2 text-sm">
+                    {[
+                      ["Category", selectedPending.category],
+                      ["Service area", selectedPending.serviceArea || selectedPending.city],
+                      ["Experience", selectedPending.experience],
+                      ["Email", selectedPending.email],
+                      ["Phone", selectedPending.phone]
+                    ].map(([label, value]) => (
+                      <div key={label} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                        <dt className="text-[#64748B]">{label}</dt>
+                        <dd className="break-words font-medium text-[#0F172A]">{value || "—"}</dd>
+                      </div>
+                    ))}
+                  </dl>
                   {selectedPending.skills.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       {selectedPending.skills.map((skill) => (
@@ -564,13 +719,15 @@ export default function ManageProvidersSection({ onToast }) {
                   {selectedPending.bio && (
                     <p className="text-xs text-[#64748B]">{selectedPending.bio}</p>
                   )}
-                </div>
+                </section>
 
-                <div className="space-y-3 pt-4 border-t border-[#E2E8F0]">
+                <div className="space-y-3 px-4 py-4 sm:px-6">
                   <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                     Uploaded Documents
                   </h4>
-                  {selectedPending.documents.length === 0 ? (
+                  {!selectedPending.profileLoaded ? (
+                    <p role="status" className="text-xs text-[#64748B]">{error ? "Unable to load verification documents." : "Loading verification documents..."}</p>
+                  ) : selectedPending.documents.length === 0 ? (
                     <p className="text-xs text-[#64748B]">No documents uploaded yet.</p>
                   ) : (
                     <div className="space-y-2.5">
@@ -601,9 +758,15 @@ export default function ManageProvidersSection({ onToast }) {
                                 <Eye className="w-3.5 h-3.5 text-[#64748B]" />
                                 View
                               </button>
+                              {isRejectedReview ? (
+                                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${doc.state === "valid" ? "bg-[#DCFCE7] text-[#15803D]" : doc.state === "invalid" ? "bg-[#FEE2E2] text-[#DC2626]" : "bg-[#F1F5F9] text-[#475569]"}`}>
+                                  {doc.state === "valid" ? "Valid" : doc.state === "invalid" ? "Invalid" : "Pending"}
+                                </span>
+                              ) : <>
                               <button
                                 type="button"
                                 onClick={() => handleSetDocState(doc.id, "valid")}
+                                aria-pressed={decision === "valid"}
                                 className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
                                   decision === "valid"
                                     ? "bg-[#DCFCE7] border-[#15803D] text-[#15803D]"
@@ -615,6 +778,7 @@ export default function ManageProvidersSection({ onToast }) {
                               <button
                                 type="button"
                                 onClick={() => handleSetDocState(doc.id, "invalid")}
+                                aria-pressed={decision === "invalid"}
                                 className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
                                   decision === "invalid"
                                     ? "bg-[#FEE2E2] border-[#DC2626] text-[#DC2626]"
@@ -623,6 +787,7 @@ export default function ManageProvidersSection({ onToast }) {
                               >
                                 Invalid
                               </button>
+                              </>}
                             </div>
                           </div>
                         );
@@ -631,7 +796,7 @@ export default function ManageProvidersSection({ onToast }) {
                   )}
                 </div>
 
-                <div className="space-y-2.5 pt-4 border-t border-[#E2E8F0]">
+                <div hidden={isRejectedReview} className="space-y-2.5 px-4 py-4 sm:px-6">
                   <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                     Verification Checklist
                   </h4>
@@ -673,16 +838,16 @@ export default function ManageProvidersSection({ onToast }) {
                   </p>
                 </div>
 
-                <div className="space-y-1.5 pt-4 border-t border-[#E2E8F0]">
+                <div hidden={isRejectedReview} className="space-y-1.5 px-4 py-4 sm:px-6">
                   <label htmlFor="provider-rejection-reason" className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                    Rejection reason
+                    Rejection reason for the provider
                   </label>
                   <textarea
                     id="provider-rejection-reason"
                     rows={2}
                     maxLength={500}
-                    value={internalNote}
-                    onChange={(e) => setInternalNote(e.target.value)}
+                    value={rejectionReason}
+                    onChange={(e) => { setRejectionReason(e.target.value); setConfirmingRejectId(null); }}
                     placeholder="Explain what the provider needs to fix..."
                     className="w-full rounded-xl border border-[#E2E8F0] px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316] resize-none"
                   />
@@ -697,8 +862,8 @@ export default function ManageProvidersSection({ onToast }) {
 
   return (
     <div className="space-y-5">
-      {categoryNamesError && (
-        <p role="status" className="text-sm text-[#B45309]">Provider categories are unavailable.</p>
+      {categoryError && (
+        <p role="status" className="text-sm text-[#B45309]">{categoryError}</p>
       )}
       {bookingCountsError && (
         <p role="status" className="text-sm text-[#B45309]">Booking counts are unavailable.</p>
@@ -708,6 +873,39 @@ export default function ManageProvidersSection({ onToast }) {
           {error}
         </div>
       )}
+
+      <div className="flex flex-wrap gap-3" role="group" aria-label="Provider account and verification summaries">
+        {[
+          { label: "All providers", count: counts.All, status: "All" },
+          ...PROVIDER_ACCOUNT_CARDS.map((status) => ({ label: status, count: statusCounts[status], status })),
+          { label: "Pending Verification", count: awaitingCount, queue: "pending" },
+          { label: "Verification Rejected", count: statusCounts.Rejected, queue: "rejected" }
+        ].map(({ label, count, status, queue }) => {
+          const selected = Boolean(status && subTab === "All" && statusFilter === status && !search && !categoryFilter);
+          return (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={queue ? undefined : selected}
+              onClick={() => {
+                if (queue) {
+                  openVerificationQueueWithStatus(queue);
+                } else {
+                  setSubTab("All");
+                  setStatusFilter(status);
+                  setSearch("");
+                  setCategoryFilter("");
+                  setPage(1);
+                }
+              }}
+              className={`min-w-[118px] rounded-xl border px-4 py-3 text-left transition-colors ${selected ? "border-[#F97316] bg-[#FFF7ED]" : "border-[#E2E8F0] bg-white hover:border-[#FDBA74]"}`}
+            >
+              <span className="block text-lg font-bold text-[#0F172A]">{count?.toLocaleString() ?? "—"}</span>
+              <span className="mt-0.5 block text-xs font-medium text-[#64748B]">{label}</span>
+            </button>
+          );
+        })}
+      </div>
 
       <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-sm overflow-hidden">
         <div className="px-4 pt-3 border-b border-[#E2E8F0] flex flex-wrap items-center gap-4">
@@ -719,6 +917,10 @@ export default function ManageProvidersSection({ onToast }) {
                 key={tabKey}
                 type="button"
                 onClick={() => {
+                  if (tabKey === "Pending verification") {
+                    openVerificationQueueWithStatus("pending");
+                    return;
+                  }
                   setSubTab(tabKey);
                   setPage(1);
                 }}
@@ -736,7 +938,7 @@ export default function ManageProvidersSection({ onToast }) {
                       : "bg-[#F1F5F9] text-[#64748B]"
                   }`}
                 >
-                  {counts[tabKey]}
+                  {counts[tabKey] ?? "\u2014"}
                 </span>
               </button>
             );
@@ -753,7 +955,7 @@ export default function ManageProvidersSection({ onToast }) {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search by name, service or city..."
+              placeholder="Search by name, email or city..."
               className="w-full rounded-xl border border-[#E2E8F0] pl-10 pr-3.5 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#F97316]"
             />
           </div>
@@ -784,10 +986,9 @@ export default function ManageProvidersSection({ onToast }) {
             }}
             className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#F97316]"
           >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === "All" ? "All categories" : cat}
-              </option>
+            <option value="">All categories</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>{category.name}</option>
             ))}
           </select>
         </div>
@@ -813,14 +1014,14 @@ export default function ManageProvidersSection({ onToast }) {
                     Loading providers...
                   </td>
                 </tr>
-              ) : paginatedProviders.length === 0 ? (
+              ) : providerRecords.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-[#64748B]">
                     No providers found.
                   </td>
                 </tr>
               ) : (
-                paginatedProviders.map((p) => {
+                providerRecords.map((p) => {
                   const verBadge = VERIFICATION_BADGE[p.verification] || VERIFICATION_BADGE.Pending;
                   const stBadge = STATUS_BADGE[p.status] || STATUS_BADGE.Active;
                   return (
@@ -894,24 +1095,17 @@ export default function ManageProvidersSection({ onToast }) {
 
         <div className="px-4 py-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748B]">
           <span>
-            Showing {paginatedProviders.length} of {filteredProviders.length} providers
+            Showing {providerRecords.length} of {list.total} providers
           </span>
-          <div className="flex items-center gap-1.5">
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
-              <button
-                key={num}
-                type="button"
-                onClick={() => setPage(num)}
-                className={`w-7 h-7 rounded-lg font-semibold cursor-pointer transition-colors ${
-                  page === num
-                    ? "bg-[#F97316] text-white"
-                    : "bg-white border border-[#E2E8F0] text-[#0F172A] hover:bg-[#FFF7ED]"
-                }`}
-              >
-                {num}
-              </button>
-            ))}
-          </div>
+          <nav aria-label="Provider pages" className="flex items-center gap-2">
+            <button type="button" disabled={loading || page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border px-2.5 py-1.5 disabled:opacity-50">
+              Previous
+            </button>
+            <span>Page {page} of {list.totalPages}</span>
+            <button type="button" disabled={loading || page >= list.totalPages} onClick={() => setPage(page + 1)} className="rounded-lg border px-2.5 py-1.5 disabled:opacity-50">
+              Next
+            </button>
+          </nav>
         </div>
       </div>
 
@@ -943,7 +1137,7 @@ export default function ManageProvidersSection({ onToast }) {
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
                 <div>
                   <p className="text-xs text-[#64748B]">Category</p>
-                  <p className="font-medium text-[#0F172A]">{categoryNames[viewingProvider.id]?.join(", ") || "\u2014"}</p>
+                  <p className="font-medium text-[#0F172A]">{viewingProvider.category}</p>
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Rating</p>
@@ -958,6 +1152,7 @@ export default function ManageProvidersSection({ onToast }) {
                   <p className="font-medium text-[#0F172A]">{viewingProvider.phone}</p>
                 </div>
               </div>
+              <ProviderActivitySection key={viewingProvider.id} providerId={viewingProvider.id} />
               <section className="space-y-2 border-t border-[#E2E8F0] pt-3">
                 <h3 className="font-semibold text-[#0F172A]">Verification documents</h3>
                 {viewingProvider.documentError ? (
@@ -988,11 +1183,15 @@ export default function ManageProvidersSection({ onToast }) {
                 )}
               </section>
               <div className="pt-2 flex items-center justify-between border-t border-[#E2E8F0]">
-                {["Pending", "Under Review"].includes(viewingProvider.verification) ? (
+                {[...REVIEWABLE_VERIFICATION_STATUSES, "Rejected"].includes(viewingProvider.verification) ? (
                   <button
                     type="button"
                     onClick={() => {
                       handleSelectQueueProvider(viewingProvider);
+                      setQueueStatus(viewingProvider.verification === "Rejected" ? "rejected" : "pending");
+                      setQueueSearch("");
+                      setQueueTypeFilter("All");
+                      setLinkedProviderId(viewingProvider.id);
                       setViewingProvider(null);
                       setSubTab("Pending verification");
                     }}
