@@ -16,11 +16,31 @@ export default function Navbar({ variant = "admin" }) {
   const unreadCount = notifications?.unreadCount || 0;
   const setIsOpen = notifications?.setIsOpen;
 
-  const getDashboardLink = () => {
+  const getProfileLink = () => {
+    const segments = pathname.split("/").filter(Boolean);
     const activeRole = role || user?.role;
-    if (activeRole === USER_ROLES.ADMIN) return "/admin/analytics";
-    if (activeRole === USER_ROLES.PROVIDER) return "/provider/dashboard";
-    if (activeRole === USER_ROLES.CUSTOMER) return "/customer/dashboard";
+
+    if (
+      variant === "provider" ||
+      segments[0] === "provider" ||
+      activeRole === USER_ROLES.PROVIDER
+    ) {
+      return "/provider/profile";
+    }
+    if (
+      variant === "customer" ||
+      segments[0] === "customer" ||
+      activeRole === USER_ROLES.CUSTOMER
+    ) {
+      return "/customer/profile";
+    }
+    if (
+      variant === "admin" ||
+      segments[0] === "admin" ||
+      activeRole === USER_ROLES.ADMIN
+    ) {
+      return "/admin/dashboard";
+    }
     return "/";
   };
 
@@ -46,9 +66,12 @@ export default function Navbar({ variant = "admin" }) {
     }
 
     if (variant === "provider" || segments[0] === "provider") {
-      const page = segments[1] === "progress" && segments[2] === "update"
-        ? "Update Status"
-        : segments[1] ? formatWord(segments[1]) : "Dashboard";
+      const page =
+        segments[1] === "progress" && segments[2] === "update"
+          ? "Update Status"
+          : segments[1]
+            ? formatWord(segments[1])
+            : "Dashboard";
       return {
         section: "Provider Portal",
         sectionHref: "/provider/dashboard",
@@ -58,15 +81,18 @@ export default function Navbar({ variant = "admin" }) {
     }
 
     if (variant === "customer" || segments[0] === "customer") {
-      const page = segments[1] === "bookings" && segments[2]
-        ? segments[3] === "track"
-          ? "Track Service"
-          : segments[3] === "completion" && segments[4] === "confirm"
-            ? "Confirm Completion"
-            : segments[3] === "completion"
-              ? "Service Completion Details"
-              : "Booking Details"
-        : segments[1] ? formatWord(segments[1]) : "Dashboard";
+      const page =
+        segments[1] === "bookings" && segments[2]
+          ? segments[3] === "track"
+            ? "Track Service"
+            : segments[3] === "completion" && segments[4] === "confirm"
+              ? "Confirm Completion"
+              : segments[3] === "completion"
+                ? "Service Completion Details"
+                : "Booking Details"
+          : segments[1]
+            ? formatWord(segments[1])
+            : "Dashboard";
       return {
         section: "Customer Portal",
         sectionHref: "/customer/dashboard",
@@ -121,7 +147,7 @@ export default function Navbar({ variant = "admin" }) {
           {user ? (
             <div className="flex items-center gap-3">
               <Link
-                href={getDashboardLink()}
+                href={getProfileLink()}
                 aria-label="Profile"
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FFF7ED] hover:bg-[#FFEDD5] border border-[#E2E8F0] text-xs sm:text-sm font-semibold text-[#0F172A] transition-colors"
               >
