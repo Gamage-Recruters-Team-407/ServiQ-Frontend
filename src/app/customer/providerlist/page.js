@@ -1,19 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { getCustomerProviderList } from "@/services/publicProviderService";
 import { assetUrl } from "@/services/providerService";
 import ProviderAvailability from "@/components/schedule/ProviderAvailability";
+import AISearchPanel from "@/components/ai/AISearchPanel";
 import { BriefcaseBusiness } from "lucide-react";
 export default function CustomerProvidersPage() {
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All");
-  const [sort, setSort] = useState("rating");
+  const [aiSearchResults, setAiSearchResults] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [compareIds, setCompareIds] = useState([]);
   const MAX_COMPARE = 3;
@@ -61,22 +61,25 @@ export default function CustomerProvidersPage() {
     setReloadVersion((version) => version + 1);
   };
 
-  const categories = useMemo(() => {
-    const names = new Set();
-    providers.forEach((p) =>
-      (p.service_categories || []).forEach((c) => names.add(c.name))
-    );
-    return ["All", ...names];
-  }, [providers]);
+  function handleAISearchResults(results) {
+    setAiSearchResults(results);
+    setQuery("");
+    if (results !== null) {
+      setSelectedId(null);
+      setCompareIds([]);
+    }
+  }
+
+  function handleAISearchQueryChange(value) {
+    setQuery(value);
+    setAiSearchResults(null);
+    setSelectedId(null);
+  }
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
 
     const list = providers.filter((p) => {
-      const matchesCategory =
-        category === "All" ||
-        (p.service_categories || []).some((c) => c.name === category);
-
       const haystack = [
         p.name,
         p.provider_type,
@@ -88,20 +91,32 @@ export default function CustomerProvidersPage() {
         .join(" ")
         .toLowerCase();
 
-      return matchesCategory && (!q || haystack.includes(q));
+      return !q || haystack.includes(q);
     });
 
-    return list.sort((a, b) => {
-      if (sort === "experience")
-        return (b.experience?.years || 0) - (a.experience?.years || 0);
-      if (sort === "reviews")
-        return (b.rating_count || 0) - (a.rating_count || 0);
+    list.sort((a, b) => {
       return Number(b.rating_average || 0) - Number(a.rating_average || 0);
     });
-  }, [providers, query, category, sort]);
+
+    if (aiSearchResults === null) return list;
+
+    const providersById = new Map(
+      list.map((provider) => [String(provider.provider_id), provider])
+    );
+    const rankedProviderIds = Array.from(
+      new Set(
+        aiSearchResults
+          .map((result) => String(result.providerId || ""))
+          .filter(Boolean)
+      )
+    );
+    return rankedProviderIds
+      .map((providerId) => providersById.get(providerId))
+      .filter(Boolean);
+  }, [providers, query, aiSearchResults]);
 
   // Open, switch or close the calendar with animation
-  const showAvailability = (id) => {
+  const showAvailability = useCallback((id) => {
     const update = () => {
       flushSync(() => setSelectedId(id));
       if (id !== null) {
@@ -118,7 +133,19 @@ export default function CustomerProvidersPage() {
     }
 
     document.startViewTransition(update);
-  };
+  }, []);
+
+  useEffect(() => {
+    const requestedProviderId = new URLSearchParams(window.location.search).get("providerId");
+    const requestedProvider = providers.find(
+      (provider) => String(provider.provider_id) === requestedProviderId
+    );
+    if (!requestedProvider) {
+      return;
+    }
+
+    showAvailability(requestedProvider.provider_id);
+  }, [providers, showAvailability]);
 
   // The opened provider goes on top; all others move below it
   const selectedProvider = providers.find((p) => p.provider_id === selectedId);
@@ -365,58 +392,10 @@ export default function CustomerProvidersPage() {
       `}</style>
 
       <div>
-        {/* ---------- Search / filter bar ---------- */}
-        <div className="rounded-2xl border border-[#e1e6ec] bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-3 md:flex-row">
-            <label className="relative flex-1">
-              <span className="sr-only">Search providers</span>
-              <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#708090]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name, service, or city"
-                className="w-full rounded-xl border border-[#e1e6ec] bg-[#f7f9fb] py-3 pl-12 pr-4 text-sm outline-none transition placeholder:text-[#708090]/70 focus:border-[#e7730b] focus:bg-white focus:ring-4 focus:ring-[#fa7814]/15"
-              />
-            </label>
-
-            <label className="md:w-56">
-              <span className="sr-only">Sort providers</span>
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-                className="w-full rounded-xl border border-[#e1e6ec] bg-white px-4 py-3 text-sm font-medium outline-none transition focus:border-[#e7730b] focus:ring-4 focus:ring-[#fa7814]/15"
-              >
-                <option value="rating">Top rated</option>
-                <option value="reviews">Most reviewed</option>
-                <option value="experience">Most experienced</option>
-              </select>
-            </label>
-          </div>
-
-          {categories.length > 1 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-              {categories.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => setCategory(name)}
-                  aria-pressed={category === name}
-                  className={`shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
-                    category === name
-                      ? "border-[#e7730b] bg-[#e7730b] text-white shadow-md shadow-[#e7730b]/25"
-                      : "border-[#e1e6ec] bg-white text-[#5b6875] hover:border-[#e7730b] hover:text-[#b45605]"
-                  }`}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <AISearchPanel
+          onResultsChange={handleAISearchResults}
+          onQueryChange={handleAISearchQueryChange}
+        />
 
         {/* ---------- Results ---------- */}
         <main className="pt-6">
@@ -520,7 +499,7 @@ export default function CustomerProvidersPage() {
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    setCategory("All");
+                    setAiSearchResults(null);
                   }}
                   className="mt-6 rounded-xl border border-[#e7730b] bg-[#fff3e8] px-5 py-2.5 text-sm font-semibold text-[#b45605] transition hover:bg-[#e7730b] hover:text-white"
                 >

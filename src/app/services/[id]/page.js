@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import AISearchPanel from "@/components/ai/AISearchPanel";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { serviceService } from "@/services/serviceService";
@@ -206,7 +205,6 @@ export default function ServiceDetailsPage({
       )}
 
       <main className="mx-auto max-w-7xl px-5 pb-12 pt-7 sm:px-8">
-        <AISearchPanel />
         {serviceLoading ? (
           <div className="grid min-h-[420px] place-items-center rounded-2xl border border-[#E2E8F0] bg-white" role="status">
             <div className="text-center">
