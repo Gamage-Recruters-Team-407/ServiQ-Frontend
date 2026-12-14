@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Search,
   Download,
@@ -11,6 +12,8 @@ import {
   Briefcase
 } from "lucide-react";
 import { adminService } from "@/services/adminService";
+import { loadAdminPages } from "@/services/loadAdminPages";
+import { formatUserCode } from "@/utils/adminResourceCode";
 import ChangeStatusModal from "@/components/admin/ChangeStatusModal";
 import ManageProvidersSection from "@/components/admin/ManageProvidersSection";
 
@@ -34,7 +37,18 @@ function formatDate(dateVal) {
 }
 
 export default function AdminUsersPage() {
-  const [activeTab, setActiveTab] = useState("customers");
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-[#64748B]">Loading user management...</p>}>
+      <AdminUsersContent />
+    </Suspense>
+  );
+}
+
+function AdminUsersContent() {
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get("tab") === "providers" ? "providers" : "customers";
+  const openVerificationQueue = searchParams.get("view") === "verification";
+  const verificationProviderId = openVerificationQueue ? searchParams.get("providerId") : null;
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -56,17 +70,20 @@ export default function AdminUsersPage() {
       setLoading(true);
       setError("");
       try {
-        const res = await adminService.getUsers({ role: "Customer", limit: 100 });
-        if (!active || !Array.isArray(res?.data)) return;
-        const mapped = res.data.map((u, idx) => ({
+        const users = await loadAdminPages(
+          (params) => adminService.getUsers({ ...params, role: "Customer" }),
+          () => active
+        );
+        if (!active) return;
+        const mapped = users.map((u) => ({
           id: u._id || u.id,
-          code: `CU-${1001 + idx}`,
+          code: formatUserCode(u._id || u.id) || u._id || u.id,
           initials: getInitials(u.first_name, u.last_name),
           name: u.full_name || `${u.first_name || ""} ${u.last_name || ""}`.trim(),
           email: u.email,
           phone: u.phone_number || "—",
           location: u.city || "Sri Lanka",
-          bookings: u.bookings_count ?? 0,
+          bookings: u.bookings_count ?? null,
           joined: formatDate(u.created_at),
           status: u.account_status || "Active"
         }));
@@ -132,7 +149,7 @@ export default function AdminUsersPage() {
       c.email,
       c.phone,
       c.location,
-      c.bookings,
+      c.bookings ?? "",
       c.joined,
       c.status
     ]);
@@ -149,23 +166,24 @@ export default function AdminUsersPage() {
   };
 
   const handleViewUser = async (customer) => {
-    setViewingUser(customer);
+    const pending = { ...customer, detailsLoading: true };
+    setViewingUser(pending);
+    let details = { ...pending, detailsLoading: false };
     try {
       const res = await adminService.getUserById(customer.id);
-      if (res?.data?.profile?.profile_details?.address?.city) {
-        setViewingUser((prev) =>
-          prev
-            ? {
-                ...prev,
-                location: res.data.profile.profile_details.address.city,
-                bio: res.data.profile.profile_details.bio || ""
-              }
-            : prev
-        );
-      }
+      const profile = res?.data?.profile?.profile_details;
+      const bookings = res?.data?.bookings_count ?? null;
+      details = {
+        ...details,
+        bookings,
+        location: profile?.address?.city || customer.location,
+        bio: profile?.bio || ""
+      };
+      setCustomers((prev) => prev.map((row) => row.id === customer.id ? { ...row, bookings } : row));
     } catch {
       // Keep basic row info if detail fetch fails
     }
+    setViewingUser((prev) => prev === pending ? details : prev);
   };
 
   const handleConfirmStatusChange = async ({ userId, status, reason }) => {
@@ -227,9 +245,9 @@ export default function AdminUsersPage() {
 
         <div className="flex items-center gap-2.5">
           <div className="inline-flex rounded-xl border border-[#E2E8F0] bg-white p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab("customers")}
+            <Link
+              href="/admin/users"
+              aria-current={activeTab === "customers" ? "page" : undefined}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "customers"
                   ? "bg-[#F97316] text-white"
@@ -238,10 +256,10 @@ export default function AdminUsersPage() {
             >
               <Users className="w-3.5 h-3.5" />
               Customers
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("providers")}
+            </Link>
+            <Link
+              href="/admin/users?tab=providers"
+              aria-current={activeTab === "providers" ? "page" : undefined}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "providers"
                   ? "bg-[#F97316] text-white"
@@ -250,7 +268,7 @@ export default function AdminUsersPage() {
             >
               <Briefcase className="w-3.5 h-3.5" />
               Providers
-            </button>
+            </Link>
           </div>
 
           <button
@@ -278,6 +296,9 @@ export default function AdminUsersPage() {
 
       {activeTab === "providers" ? (
         <ManageProvidersSection
+          key={openVerificationQueue ? `verification-${verificationProviderId || "queue"}` : "all"}
+          openVerificationQueue={openVerificationQueue}
+          initialVerificationProviderId={verificationProviderId}
           onToast={(msg) => {
             setToast(msg);
             setTimeout(() => setToast(""), 3500);
@@ -406,13 +427,14 @@ export default function AdminUsersPage() {
                               <div>
                                 <div className="font-semibold text-[#0F172A]">{c.name}</div>
                                 <div className="text-xs text-[#64748B]">{c.email}</div>
+                                <div className="font-mono text-xs text-[#64748B]">{c.code}</div>
                               </div>
                             </div>
                           </td>
                           <td className="py-3 px-4 text-[#0F172A] whitespace-nowrap">{c.phone}</td>
                           <td className="py-3 px-4 text-[#0F172A] whitespace-nowrap">{c.location}</td>
                           <td className="py-3 px-4 font-semibold text-[#0F172A] whitespace-nowrap">
-                            {c.bookings}
+                            {c.bookings ?? "Unavailable"}
                           </td>
                           <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">{c.joined}</td>
                           <td className="py-3 px-4 whitespace-nowrap">
@@ -498,6 +520,7 @@ export default function AdminUsersPage() {
                 <div>
                   <p className="font-bold text-[#0F172A] text-base">{viewingUser.name}</p>
                   <p className="text-xs text-[#64748B]">{viewingUser.email}</p>
+                  <p className="font-mono text-xs text-[#64748B]">{viewingUser.code}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
@@ -511,7 +534,9 @@ export default function AdminUsersPage() {
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Bookings</p>
-                  <p className="font-medium text-[#0F172A]">{viewingUser.bookings}</p>
+                  <p className="font-medium text-[#0F172A]" aria-live="polite">
+                    {viewingUser.detailsLoading ? "Loading…" : viewingUser.bookings ?? "Unavailable"}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-[#64748B]">Joined</p>

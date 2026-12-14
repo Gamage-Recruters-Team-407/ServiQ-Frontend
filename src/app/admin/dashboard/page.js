@@ -17,121 +17,230 @@ import {
   Clock
 } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
-import { adminService } from "@/services/adminService";
+import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
+import { formatMoney } from "@/components/booking/bookingHelpers";
+import { apiClient } from "@/services/api";
+import { providerService } from "@/services/providerService";
 
+const PERIOD_LABELS = { "7d": "Last 7 days", "30d": "Last 30 days", all: "All time" };
+const VERIFICATION_QUEUE_URL = "/admin/users?tab=providers&view=verification";
 const EMPTY_DASHBOARD = {
-  users: {
-    totalCustomers: 0,
-    totalProviders: 0,
-    suspendedUsers: 0,
-    pendingProviderVerifications: 0
-  },
-  services: {
-    activeServices: 0,
-    inactiveServices: 0,
-    activeCategories: 0
-  },
-  bookings: {
-    totalBookings: 0,
-    activeBookings: 0,
-    completedBookings: 0
-  },
-  actionRequired: {
-    pendingProviderVerifications: 0,
-    failedOrPendingPayments: 0,
-    pendingPayouts: 0,
-    openDisputes: 0
-  },
-  weeklyBookings: [
-    { day: "Mon", count: 0 },
-    { day: "Tue", count: 0 },
-    { day: "Wed", count: 0 },
-    { day: "Thu", count: 0 },
-    { day: "Fri", count: 0 },
-    { day: "Sat", count: 0 },
-    { day: "Sun", count: 0 }
-  ],
-  bookingStatusBreakdown: [
-    { label: "Completed", count: 0, color: "bg-[#15803D]" },
-    { label: "Confirmed", count: 0, color: "bg-[#F97316]" },
-    { label: "In Progress", count: 0, color: "bg-[#FDBA74]" },
-    { label: "Requested", count: 0, color: "bg-[#B45309]" },
-    { label: "Cancelled", count: 0, color: "bg-[#DC2626]" },
-    { label: "Disputed", count: 0, color: "bg-[#991B1B]" }
-  ],
+  users: {},
+  services: {},
+  bookings: {},
+  actionRequired: {},
+  bookingTrend: [],
+  bookingStatusBreakdown: [],
   recentBookings: [],
-  pendingProviders: [],
   recentAuditLogs: []
 };
 
-const BOOKING_STATUS_STYLES = {
-  Requested: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#B45309]" },
-  Confirmed: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
-  "In Progress": { pill: "bg-[#FFF7ED] text-[#EA580C]", dot: "bg-[#F97316]" },
-  Completed: { pill: "bg-[#DCFCE7] text-[#15803D]", dot: "bg-[#15803D]" },
-  Cancelled: { pill: "bg-[#FEE2E2] text-[#DC2626]", dot: "bg-[#DC2626]" },
-  Disputed: { pill: "bg-[#FFEDD5] text-[#B45309]", dot: "bg-[#DC2626]" }
-};
+function normalizeDashboardSummary(data, period) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("The server returned an invalid dashboard summary.");
+  }
 
-function formatTimeAgo(dateString) {
+  const snapshot = {
+    ...EMPTY_DASHBOARD,
+    users: data.users ?? EMPTY_DASHBOARD.users,
+    services: data.services ?? EMPTY_DASHBOARD.services,
+    actionRequired: data.actionRequired ?? EMPTY_DASHBOARD.actionRequired
+  };
+
+  const hasPeriodReport = data.period?.key === period
+    && Array.isArray(data.bookingTrend)
+    && Array.isArray(data.bookingStatusBreakdown)
+    && Array.isArray(data.recentBookings)
+    && Array.isArray(data.recentAuditLogs);
+  if (!hasPeriodReport) return snapshot;
+
+  return {
+    ...snapshot,
+    period: data.period,
+    bookings: data.bookings ?? EMPTY_DASHBOARD.bookings,
+    bookingTrend: data.bookingTrend,
+    bookingStatusBreakdown: data.bookingStatusBreakdown,
+    recentBookings: data.recentBookings,
+    recentAuditLogs: data.recentAuditLogs
+  };
+}
+
+function formatTrendDate(date, monthly) {
+  const value = new Date(`${monthly ? `${date}-01` : date}T00:00:00Z`);
+  return value.toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    month: "short",
+    ...(monthly ? { year: "2-digit" } : { day: "numeric" })
+  });
+}
+
+function formatAuditTime(dateString) {
   if (!dateString) return "—";
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString("en-GB", {
+    timeZone: "Asia/Colombo",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function BookingTrendCard({ trend, period, loading, reportReady }) {
+  const total = trend.reduce((sum, day) => sum + day.count, 0);
+  const peak = Math.max(1, ...trend.map(({ count }) => count));
+  const divisions = Math.min(4, peak);
+  const tick = Math.ceil(peak / divisions);
+  const axis = Array.from({ length: divisions + 1 }, (_, index) => (divisions - index) * tick);
+  const dense = trend.length > 8;
+  const labelStep = Math.ceil(trend.length / 7);
+  const columnWidth = dense ? 17 : period === "all" ? 55 : 38;
+
+  return (
+    <section aria-labelledby="booking-trend-title" className="flex min-w-0 flex-col rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-6 xl:col-span-8">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="booking-trend-title" className="text-base font-semibold text-[#0F172A]">Booking trend</h2>
+          <p className="mt-1 text-xs text-[#64748B]">{period === "all" ? "Monthly" : "Daily"} booking requests · {PERIOD_LABELS[period]}</p>
+        </div>
+        {reportReady && <p className="rounded-lg bg-[#FFF7ED] px-3 py-2 text-xs font-medium text-[#9A3412]"><strong className="text-sm tabular-nums">{total.toLocaleString()}</strong> requests</p>}
+      </div>
+      {loading ? (
+        <p role="status" className="flex flex-1 items-center justify-center text-sm text-[#64748B]">Loading booking trend...</p>
+      ) : reportReady && total === 0 ? (
+        <p className="flex min-h-52 flex-1 items-center justify-center rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 text-center text-sm text-[#64748B]">No booking requests in this period.</p>
+      ) : reportReady && (
+        <figure className="flex flex-1 gap-2 pt-3 sm:gap-3" aria-label="Booking request counts by date">
+          <div aria-hidden="true" className="relative mb-8 w-9 shrink-0 text-right text-[11px] tabular-nums text-[#64748B]">
+            {axis.map((value, index) => (
+              <span key={value} className="absolute right-0 -translate-y-1/2" style={{ top: `${index / divisions * 100}%` }}>{value.toLocaleString()}</span>
+            ))}
+          </div>
+          <div className="min-w-0 flex-1 overflow-x-auto">
+            <div className="relative grid h-full" style={{ minWidth: trend.length * columnWidth, gridTemplateColumns: `repeat(${trend.length}, minmax(0, 1fr))` }}>
+              <div className="pointer-events-none absolute inset-x-0 top-0 bottom-8" aria-hidden="true">
+                {axis.map((value, index) => (
+                  <div key={value} className="absolute inset-x-0 border-t border-[#E2E8F0]" style={{ top: `${index / divisions * 100}%` }} />
+                ))}
+              </div>
+              {trend.map(({ date, count }, index) => {
+                const label = formatTrendDate(date, period === "all");
+                const last = index === trend.length - 1;
+                const showLabel = !dense || last || (index % labelStep === 0 && index < trend.length - Math.ceil(labelStep / 2));
+                const description = `${label}: ${count} ${count === 1 ? "request" : "requests"}`;
+
+                return (
+                  <div key={date} role="img" aria-label={description} title={description} className="grid min-w-0 grid-rows-[minmax(14rem,1fr)_2rem]">
+                    <div className="relative mx-auto w-[68%] max-w-16">
+                      {count > 0 && (
+                        <div className={`absolute inset-x-0 bottom-0 rounded-t-md ${count === peak ? "bg-[#F97316]" : "bg-[#FDBA74]"}`} style={{ height: `${count / axis[0] * 100}%` }}>
+                          {!dense && <span aria-hidden="true" className="absolute inset-x-0 top-1 text-center text-xs font-semibold tabular-nums text-[#431407]">{count.toLocaleString()}</span>}
+                        </div>
+                      )}
+                    </div>
+                    {showLabel && <span aria-hidden="true" className={`self-end whitespace-nowrap pb-1 text-[10px] font-medium text-[#64748B] sm:text-xs ${dense && index === 0 ? "justify-self-start" : dense && last ? "justify-self-end" : "justify-self-center"}`}>{label}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </figure>
+      )}
+    </section>
+  );
+}
+
+function ProviderVerificationCard() {
+  const [providers, setProviders] = useState(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    providerService.listProviders({ verification: "Under Review", limit: 4 })
+      .then(({ items }) => { if (active) setProviders(items); })
+      .catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  return (
+    <section aria-labelledby="provider-verification-title" className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
+      <div className="flex min-h-16 items-center justify-between gap-3 px-4 sm:px-6">
+        <h2 id="provider-verification-title" className="text-base font-semibold text-[#0F172A]">Pending provider verifications</h2>
+        <Link href={VERIFICATION_QUEUE_URL} className="shrink-0 rounded-lg bg-[#FFF7ED] px-3 py-2 text-xs font-semibold text-[#9A3412] hover:bg-[#FFEDD5]">
+          View queue
+        </Link>
+      </div>
+
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] px-4 py-4 text-sm sm:px-6">
+          <p role="alert" className="text-[#B91C1C]">Unable to load providers under review.</p>
+          <button type="button" className="font-semibold text-[#9A3412]" onClick={() => { setError(false); setAttempt((current) => current + 1); }}>Retry</button>
+        </div>
+      ) : !providers ? (
+        <p role="status" className="border-t border-[#E2E8F0] px-4 py-4 text-sm text-[#64748B] sm:px-6">Loading providers under review...</p>
+      ) : !providers.length ? (
+        <p className="border-t border-[#E2E8F0] px-4 py-4 text-sm text-[#64748B] sm:px-6">No providers are currently under review.</p>
+      ) : (
+        <ul className="divide-y divide-[#E2E8F0] border-t border-[#E2E8F0]">
+          {providers.map((provider) => {
+            const name = provider.name || "Unnamed provider";
+            const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+            const categories = provider.service_categories?.map((category) => category.name).filter(Boolean).join(", ");
+            const summary = [categories, provider.provider_type, provider.city].filter(Boolean).join(" · ");
+            return (
+              <li key={provider.id} className="flex min-h-16 items-center gap-3 px-4 py-3 sm:px-6">
+                <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-xs font-bold text-[#9A3412]">{initials}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-semibold text-[#0F172A]">{name}</p>
+                  {summary && <p className="break-words text-xs text-[#64748B]">{summary}</p>}
+                </div>
+                <Link href={`${VERIFICATION_QUEUE_URL}&providerId=${encodeURIComponent(provider.id)}`} aria-label={`Review ${name}'s verification`} className="shrink-0 rounded-lg border border-[#E2E8F0] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#FFF7ED]">
+                  Review
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export default function AdminDashboardPage() {
   const [period, setPeriod] = useState("7d");
   const [summary, setSummary] = useState(EMPTY_DASHBOARD);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [approvingId, setApprovingId] = useState(null);
+
+  const loading = !error && summary === EMPTY_DASHBOARD;
+  const snapshotReady = !loading && !error;
+  const reportReady = snapshotReady && summary.period?.key === period;
 
   useEffect(() => {
     let active = true;
-    async function loadSummary() {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await adminService.getDashboardSummary();
-        if (!active || !res?.data) return;
-        const apiData = res.data;
-        setSummary((prev) => ({
-          ...prev,
-          users: apiData.users || prev.users,
-          services: apiData.services || prev.services,
-          bookings: apiData.bookings || prev.bookings,
-          actionRequired: apiData.actionRequired || prev.actionRequired,
-          bookingStatusBreakdown: [
-            { label: "Completed", count: apiData.bookings?.completedBookings ?? 0, color: "bg-[#15803D]" },
-            { label: "Active", count: apiData.bookings?.activeBookings ?? 0, color: "bg-[#F97316]" }
-          ],
-          recentAuditLogs: Array.isArray(apiData.recentAuditLogs)
-            ? apiData.recentAuditLogs.map((log) => ({
-                action: log.description || log.action,
-                actor_role: log.actor_role || "Administrator",
-                timeLabel: formatTimeAgo(log.logged_at)
-              }))
-            : []
-        }));
-      } catch (err) {
+    const query = new URLSearchParams({ period });
+    apiClient(`/admin/dashboard/summary?${query}`)
+      .then(({ data }) => {
+        if (active) setSummary(normalizeDashboardSummary(data, period));
+      })
+      .catch((err) => {
         if (active) {
           setError(err.message || "Failed to load dashboard summary.");
           setSummary(EMPTY_DASHBOARD);
         }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    loadSummary();
-    return () => {
-      active = false;
-    };
+      });
+    return () => { active = false; };
   }, [period]);
 
+  function formatMetric(value) {
+    return snapshotReady ? (value?.toLocaleString() ?? "\u2014") : "\u2014";
+  }
+
   const handleExportReport = () => {
+    if (!reportReady) return;
     const blob = new Blob(
-      [JSON.stringify({ period, generatedAt: new Date().toISOString(), ...summary }, null, 2)],
+      [JSON.stringify({ generatedAt: new Date().toISOString(), ...summary }, null, 2)],
       { type: "application/json" }
     );
     const url = URL.createObjectURL(blob);
@@ -142,33 +251,6 @@ export default function AdminDashboardPage() {
     URL.revokeObjectURL(url);
   };
 
-  const handleQuickApprove = async (providerId) => {
-    setApprovingId(providerId);
-    try {
-      await adminService.reviewProviderVerification(
-        providerId,
-        "Verified",
-        "Quick approved from Admin Dashboard"
-      );
-      setSummary((prev) => ({
-        ...prev,
-        pendingProviders: prev.pendingProviders.filter((p) => p.id !== providerId),
-        actionRequired: {
-          ...prev.actionRequired,
-          pendingProviderVerifications: Math.max(
-            0,
-            prev.actionRequired.pendingProviderVerifications - 1
-          )
-        }
-      }));
-    } catch (err) {
-      setError(err.message || "Failed to approve provider.");
-    } finally {
-      setApprovingId(null);
-    }
-  };
-
-  const maxWeekly = Math.max(...summary.weeklyBookings.map((d) => d.count), 1);
   const totalStatusCount = Math.max(
     summary.bookingStatusBreakdown.reduce((acc, item) => acc + item.count, 0),
     1
@@ -197,12 +279,10 @@ export default function AdminDashboardPage() {
             <select
               aria-label="Select time period"
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              onChange={(e) => { setError(""); setSummary(EMPTY_DASHBOARD); setPeriod(e.target.value); }}
               className="appearance-none bg-white border border-[#E2E8F0] text-[#0F172A] text-sm font-medium rounded-xl pl-3.5 pr-9 py-2.5 shadow-sm focus:outline-none focus:border-[#F97316]"
             >
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="all">All time</option>
+              {Object.entries(PERIOD_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
             <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
           </div>
@@ -210,7 +290,8 @@ export default function AdminDashboardPage() {
           <button
             type="button"
             onClick={handleExportReport}
-            className="inline-flex items-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-semibold rounded-xl px-4 py-2.5 shadow-sm transition-colors cursor-pointer"
+            disabled={!reportReady}
+            className="inline-flex items-center gap-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-semibold rounded-xl px-4 py-2.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             Export report
@@ -224,58 +305,62 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {snapshotReady && !reportReady && (
+        <p role="status" className="rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm text-[#9A3412]">
+          The connected backend did not return data for this period. Update or restart the backend and reload the dashboard.
+        </p>
+      )}
+
       {/* KPI Grid (8 Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           title="Total Customers"
-          value={loading ? "—" : summary.users.totalCustomers.toLocaleString()}
+          value={formatMetric(summary.users.totalCustomers)}
           change="Registered customer accounts"
           changeTone="neutral"
           icon={Users}
         />
         <StatCard
           title="Active Providers"
-          value={loading ? "—" : summary.users.totalProviders.toLocaleString()}
-          change={`${summary.users.suspendedUsers} suspended accounts`}
-          changeTone="neutral"
+          value={formatMetric(summary.users.activeProviders)}
           icon={Briefcase}
         />
         <StatCard
           title="Active Services"
-          value={loading ? "—" : summary.services.activeServices.toLocaleString()}
-          change={`${summary.services.activeCategories} active categories`}
+          value={formatMetric(summary.services.activeServices)}
+          change={snapshotReady && typeof summary.services.activeCategories === "number" ? `${summary.services.activeCategories} active categories` : undefined}
           changeTone="neutral"
           icon={Layers}
         />
         <StatCard
           title="Total Bookings"
-          value={loading ? "—" : summary.bookings.totalBookings.toLocaleString()}
-          change={`${summary.bookings.activeBookings.toLocaleString()} currently active`}
+          value={formatMetric(summary.bookings.totalBookings)}
+          change={reportReady ? `${formatMetric(summary.bookings.activeBookings)} currently active · ${PERIOD_LABELS[period]}` : undefined}
           icon={CalendarCheck}
         />
         <StatCard
           title="Completed Bookings"
-          value={loading ? "—" : summary.bookings.completedBookings.toLocaleString()}
-          change="Total completed services"
+          value={formatMetric(summary.bookings.completedBookings)}
+          change="Requested in the selected period and now completed"
           icon={CreditCard}
         />
         <StatCard
           title="Inactive Services"
-          value={loading ? "—" : summary.services.inactiveServices.toLocaleString()}
+          value={formatMetric(summary.services.inactiveServices)}
           change="Paused or archived"
           changeTone="neutral"
           icon={Percent}
         />
         <StatCard
           title="Open Disputes"
-          value={loading ? "—" : summary.actionRequired.openDisputes.toLocaleString()}
+          value={formatMetric(summary.actionRequired.openDisputes)}
           change="Requires admin review"
           changeTone="danger"
           icon={AlertTriangle}
         />
         <StatCard
           title="Pending Payouts"
-          value={loading ? "—" : summary.actionRequired.pendingPayouts.toLocaleString()}
+          value={formatMetric(summary.actionRequired.pendingPayouts)}
           change="Awaiting approval"
           changeTone="warning"
           icon={BadgeDollarSign}
@@ -283,50 +368,14 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Bookings this week */}
-        <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <h2 className="text-base font-semibold text-[#0F172A]">Bookings this week</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Total bookings created per day</p>
-            </div>
-          </div>
-
-          <div className="h-52 flex items-end justify-between gap-3 pt-4">
-            {summary.weeklyBookings.map((item) => {
-              const heightPct =
-                item.count === 0 ? 8 : Math.max(12, Math.round((item.count / maxWeekly) * 100));
-              const isPeak = item.count > 0 && item.count === maxWeekly;
-              return (
-                <div key={item.day} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
-                  <span className="text-[11px] font-semibold text-[#64748B] opacity-0 group-hover:opacity-100 transition-opacity">
-                    {item.count}
-                  </span>
-                  <div className="w-full max-w-[44px] flex-1 flex items-end">
-                    <div
-                      style={{ height: `${heightPct}%` }}
-                      className={`w-full rounded-t-xl transition-all ${
-                        item.count === 0
-                          ? "bg-[#FFF7ED]"
-                          : isPeak
-                          ? "bg-[#F97316]"
-                          : "bg-[#FDBA74] group-hover:bg-[#F97316]"
-                      }`}
-                    />
-                  </div>
-                  <span className="text-xs font-medium text-[#64748B]">{item.day}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <BookingTrendCard trend={summary.bookingTrend} period={period} loading={loading} reportReady={reportReady} />
 
         {/* Booking status breakdown */}
-        <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-6 xl:col-span-4">
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-base font-semibold text-[#0F172A]">Booking status</h2>
-            <span className="text-xs font-medium text-[#64748B]">All time</span>
+            <span className="text-xs font-medium text-[#64748B]">{PERIOD_LABELS[period]}</span>
           </div>
 
           <div className="space-y-3.5">
@@ -334,9 +383,9 @@ export default function AdminDashboardPage() {
               const widthPct =
                 row.count === 0 ? 0 : Math.max(4, Math.round((row.count / totalStatusCount) * 100));
               return (
-                <div key={row.label} className="space-y-1.5">
+                <div key={row.status} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#0F172A]">{row.label}</span>
+                    <span className="font-medium text-[#0F172A]">{row.status}</span>
                     <span className="font-semibold text-[#64748B]">
                       {row.count.toLocaleString()}
                     </span>
@@ -344,7 +393,7 @@ export default function AdminDashboardPage() {
                   <div className="w-full h-2 rounded-full bg-[#FFF7ED] overflow-hidden">
                     <div
                       style={{ width: `${widthPct}%` }}
-                      className={`h-full rounded-full ${row.color}`}
+                      className="h-full rounded-full bg-[#F97316]"
                     />
                   </div>
                 </div>
@@ -355,9 +404,9 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Recent Bookings & Needs Attention */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         {/* Recent bookings */}
-        <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm overflow-hidden">
+        <div className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-6 xl:col-span-8">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-semibold text-[#0F172A]">Recent bookings</h2>
             <Link
@@ -368,49 +417,40 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
 
-          {summary.recentBookings.length === 0 ? (
+          {loading ? (
+            <p role="status" className="text-sm text-[#64748B]">Loading bookings...</p>
+          ) : !reportReady ? null : summary.recentBookings.length === 0 ? (
             <p className="py-10 text-center text-sm text-[#64748B]">
-              No recent bookings to display yet.
+              No recent bookings in this period.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              <table className="w-full min-w-[560px] text-left">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                    <th className="py-2.5 pr-3">Ref</th>
-                    <th className="py-2.5 px-3">Customer</th>
-                    <th className="py-2.5 px-3">Service</th>
-                    <th className="py-2.5 px-3">Amount</th>
-                    <th className="py-2.5 pl-3 text-right">Status</th>
+                  <tr className="border-b border-[#E2E8F0] bg-[#FFF7ED] text-[11px] font-semibold uppercase tracking-wider text-[#475569]">
+                    <th scope="col" className="px-3 py-2.5">Booking</th>
+                    <th scope="col" className="w-[24%] px-3 py-2.5">Customer</th>
+                    <th scope="col" className="w-[30%] px-3 py-2.5">Service</th>
+                    <th scope="col" className="px-3 py-2.5 text-right">Amount</th>
+                    <th scope="col" className="px-3 py-2.5">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] text-sm">
-                  {summary.recentBookings.map((b) => {
-                    const badge = BOOKING_STATUS_STYLES[b.status] || {
-                      pill: "bg-[#FFF7ED] text-[#0F172A]",
-                      dot: "bg-[#64748B]"
-                    };
-                    return (
-                      <tr key={b.ref} className="hover:bg-[#FFF7ED]/50 transition-colors">
-                        <td className="py-3 pr-3 font-semibold text-[#0F172A] whitespace-nowrap">
-                          {b.ref}
-                        </td>
-                        <td className="py-3 px-3 text-[#0F172A] whitespace-nowrap">{b.customer}</td>
-                        <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">{b.service}</td>
-                        <td className="py-3 px-3 font-medium text-[#0F172A] whitespace-nowrap">
-                          {b.amount}
-                        </td>
-                        <td className="py-3 pl-3 text-right whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${badge.pill}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                            {b.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {summary.recentBookings.map((booking) => (
+                    <tr key={booking.id || booking.booking_reference} className="hover:bg-[#FFF7ED]/50">
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <span className="block font-semibold text-[#0F172A]">{booking.booking_reference}</span>
+                        {booking.requested_at && <span className="text-xs text-[#64748B]">{formatAuditTime(booking.requested_at)}</span>}
+                      </td>
+                      <td className="break-words px-3 py-3 font-medium text-[#0F172A]">{booking.customer_name || "Unavailable"}</td>
+                      <td className="break-words px-3 py-3">
+                        <span className="block font-medium text-[#0F172A]">{booking.service_name || "Unavailable"}</span>
+                        {booking.provider_name && <span className="text-xs text-[#64748B]">{booking.provider_name}</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatMoney(booking.total_amount, booking.currency)}</td>
+                      <td className="whitespace-nowrap px-3 py-3"><BookingStatusBadge status={booking.booking_status} /></td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -418,7 +458,7 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Needs attention */}
-        <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-6 xl:col-span-4">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-semibold text-[#0F172A]">Needs attention</h2>
             <Link
@@ -439,14 +479,14 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.openDisputes} open disputes
+                  {formatMetric(summary.actionRequired.openDisputes)} open disputes
                 </p>
                 <p className="text-xs text-[#64748B]">Awaiting admin investigation &amp; resolution</p>
               </div>
             </Link>
 
             <Link
-              href="/admin/users"
+              href={VERIFICATION_QUEUE_URL}
               className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FFF7ED] border border-[#FFEDD5] hover:border-[#FDBA74] transition-colors"
             >
               <span className="w-8 h-8 rounded-lg bg-white text-[#F97316] flex items-center justify-center shrink-0 border border-[#E2E8F0]">
@@ -454,7 +494,7 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.pendingProviderVerifications} provider verifications
+                  {formatMetric(summary.actionRequired.pendingProviderVerifications)} provider verifications
                 </p>
                 <p className="text-xs text-[#64748B]">Pending document &amp; profile approval</p>
               </div>
@@ -469,7 +509,7 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.pendingPayouts} payouts pending approval
+                  {formatMetric(summary.actionRequired.pendingPayouts)} payouts pending approval
                 </p>
                 <p className="text-xs text-[#64748B]">Review eligible provider payout requests</p>
               </div>
@@ -484,9 +524,9 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {summary.actionRequired.failedOrPendingPayments} failed or pending payments
+                  {formatMetric(summary.actionRequired.failedOrPendingPayments)} checkout transactions need attention
                 </p>
-                <p className="text-xs text-[#64748B]">Needs reconciliation &amp; status check</p>
+                <p className="text-xs text-[#64748B]">Pending verification or failed</p>
               </div>
             </Link>
           </div>
@@ -495,59 +535,11 @@ export default function AdminDashboardPage() {
 
       {/* Bottom Row: Pending Provider Verifications & Recent Admin Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Pending provider verifications */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-[#0F172A]">
-              Pending provider verifications
-            </h2>
-            <Link
-              href="/admin/users"
-              className="px-3 py-1 rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#EA580C] text-xs font-semibold transition-colors"
-            >
-              Review
-            </Link>
-          </div>
-
-          {summary.pendingProviders.length === 0 ? (
-            <p className="text-sm text-[#64748B] py-6 text-center">
-              No pending provider verifications in the queue.
-            </p>
-          ) : (
-            <div className="divide-y divide-[#E2E8F0]">
-              {summary.pendingProviders.map((prov) => (
-                <div
-                  key={prov.id}
-                  className="py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-9 h-9 rounded-full bg-[#FFEDD5] text-[#EA580C] text-xs font-bold flex items-center justify-center shrink-0">
-                      {prov.initials}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0F172A] truncate">
-                        {prov.name}
-                      </p>
-                      <p className="text-xs text-[#64748B] truncate">{prov.meta}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={approvingId === prov.id}
-                    onClick={() => handleQuickApprove(prov.id)}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#F97316] hover:bg-[#FFF7ED] text-xs font-semibold text-[#0F172A] hover:text-[#EA580C] transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-                  >
-                    {approvingId === prov.id ? "Approving..." : "Approve"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ProviderVerificationCard />
 
         {/* Recent admin activity */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+        <div className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-6">
+          <div className="mb-4 flex min-h-10 items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[#0F172A]">Recent admin activity</h2>
             <Link
               href="/admin/audit-logs"
@@ -557,21 +549,23 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
 
-          {summary.recentAuditLogs.length === 0 ? (
+          {loading ? (
+            <p role="status" className="text-sm text-[#64748B]">Loading activity...</p>
+          ) : !reportReady ? null : summary.recentAuditLogs.length === 0 ? (
             <p className="text-sm text-[#64748B] py-6 text-center">
-              No recent admin activity recorded yet.
+              No administrative activity in this period.
             </p>
           ) : (
             <div className="divide-y divide-[#E2E8F0]">
-              {summary.recentAuditLogs.map((log, idx) => (
+              {summary.recentAuditLogs.slice(0, 5).map((log, idx) => (
                 <div key={`${log.action}-${idx}`} className="py-3 flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#0F172A] truncate">{log.action}</p>
-                    <p className="text-xs text-[#64748B] mt-0.5">by {log.actor_role}</p>
+                    <p className="text-sm font-medium text-[#0F172A] truncate">{log.description || log.action}</p>
+                    <p className="text-xs text-[#64748B] mt-0.5">by {log.actor_role || "Administrator"}</p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs text-[#64748B] shrink-0">
                     <Clock className="w-3 h-3" />
-                    {log.timeLabel}
+                    {formatAuditTime(log.logged_at)}
                   </span>
                 </div>
               ))}
