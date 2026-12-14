@@ -9,10 +9,11 @@
  *   1. Header + Refresh button
  *   2. Mock mode notice (only when NEXT_PUBLIC_USE_MOCK_BOOKINGS=true)
  *   3. 4 summary cards (Total / Awaiting response / Completed / Cancelled)
- *   4. Filters card (Search + Status -> "Apply filters" / "Reset")
+ *   4. Filters card (Search + Status + Created from/to -> "Apply filters" / "Reset")
  *   5. Bookings table card + pagination ("Showing x–y of N")
  *
- * Data: bookingService.getAdminBookings({ status, search, page, limit })
+ * Data: bookingService.getAdminBookings({ status, search, from, to, page, limit })
+ * Date filter: the backend filters on requested_at (= created time).
  * Style follows the Admin "Payment Monitoring" page so the admin area looks the same.
  */
 
@@ -89,6 +90,16 @@ const CREATED_DATE = new Intl.DateTimeFormat("en-LK", {
 });
 
 // Returns "" when the date is missing or invalid, so nothing is shown
+// Turn the date picker value ("2026-12-14") into a full time for the API.
+// Uses the user's local day (Sri Lanka), so "to" includes the whole last day:
+//   from -> 2026-12-14 00:00:00.000 local,  to -> 2026-12-14 23:59:59.999 local
+// Returns "" when no date is chosen.
+function toApiDate(value, endOfDay = false) {
+  if (!value) return "";
+  const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00"}`);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
 function formatCreated(value) {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? CREATED_DATE.format(date) : "";
@@ -98,9 +109,14 @@ export default function AdminBookingsPage() {
   // Draft values (what the admin is typing/selecting)
   const [searchInput, setSearchInput] = useState("");
   const [statusInput, setStatusInput] = useState("");
+  const [fromInput, setFromInput] = useState("");
+  const [toInput, setToInput] = useState("");
+  const [filterError, setFilterError] = useState("");
   // Applied values (what is sent to the API)
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
 
   // Table data
@@ -122,7 +138,14 @@ export default function AdminBookingsPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await bookingService.getAdminBookings({ status: toApiStatus(status), search, page, limit: PAGE_SIZE });
+      const res = await bookingService.getAdminBookings({
+        status: toApiStatus(status),
+        search,
+        from: toApiDate(from),
+        to: toApiDate(to, true),
+        page,
+        limit: PAGE_SIZE,
+      });
       if (requestId !== requestRef.current) return;
       setBookings(Array.isArray(res?.data) ? res.data : []);
       setPagination(res?.meta?.pagination || null);
@@ -134,7 +157,7 @@ export default function AdminBookingsPage() {
     } finally {
       if (requestId === requestRef.current) setLoading(false);
     }
-  }, [status, search, page]);
+  }, [status, search, from, to, page]);
 
   // Load the 4 summary card numbers.
   // Each card asks for 1 booking only and reads pagination.total (read-only GET requests).
@@ -168,8 +191,16 @@ export default function AdminBookingsPage() {
   // "Apply filters": copy the typed values into the applied values and go to page 1
   function applyFilters(event) {
     event.preventDefault();
+    // Same check as the Payment Monitoring page
+    if (fromInput && toInput && fromInput > toInput) {
+      setFilterError("End date must be on or after the start date.");
+      return;
+    }
+    setFilterError("");
     setSearch(searchInput.trim());
     setStatus(statusInput);
+    setFrom(fromInput);
+    setTo(toInput);
     setPage(1);
   }
 
@@ -177,8 +208,13 @@ export default function AdminBookingsPage() {
   function resetFilters() {
     setSearchInput("");
     setStatusInput("");
+    setFromInput("");
+    setToInput("");
+    setFilterError("");
     setSearch("");
     setStatus("");
+    setFrom("");
+    setTo("");
     setPage(1);
   }
 
@@ -196,7 +232,7 @@ export default function AdminBookingsPage() {
   }
 
   // Values used by the empty message and the pagination bar
-  const hasFilters = Boolean(search || status);
+  const hasFilters = Boolean(search || status || from || to);
   const total = pagination?.total;
   const currentPage = pagination?.page || page;
   const totalPages = pagination?.total_pages || 1;
@@ -282,9 +318,30 @@ export default function AdminBookingsPage() {
               ))}
             </select>
           </label>
+          <label className="grid gap-1 text-sm" htmlFor="admin-booking-from">
+            Created from
+            <input
+              id="admin-booking-from"
+              type="date"
+              value={fromInput}
+              onChange={(e) => setFromInput(e.target.value)}
+              className={INPUT}
+            />
+          </label>
+          <label className="grid gap-1 text-sm" htmlFor="admin-booking-to">
+            Created to
+            <input
+              id="admin-booking-to"
+              type="date"
+              value={toInput}
+              onChange={(e) => setToInput(e.target.value)}
+              className={INPUT}
+            />
+          </label>
           <button type="submit" className={PRIMARY_BUTTON}>Apply filters</button>
           <button type="button" onClick={resetFilters} className={BUTTON}>Reset</button>
         </form>
+        {filterError && <p role="alert" className="mt-2 text-sm text-[#DC2626]">{filterError}</p>}
       </section>
 
       {/* Table card */}
