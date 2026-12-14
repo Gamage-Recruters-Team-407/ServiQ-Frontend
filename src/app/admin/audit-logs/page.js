@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Search,
   RefreshCw,
@@ -94,23 +95,38 @@ function escapeCsvCell(value) {
 }
 
 export default function AdminAuditLogsPage() {
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-[#64748B]">Loading audit logs...</p>}>
+      <AuditLogsFromUrl />
+    </Suspense>
+  );
+}
+
+function AuditLogsFromUrl() {
+  const payoutId = useSearchParams().get("payoutId");
+  const payoutSearch = /^[0-9a-f]{24}$/i.test(payoutId || "") ? payoutId.toLowerCase() : "";
+  return <AuditLogsContent key={payoutSearch} payoutSearch={payoutSearch} />;
+}
+
+function AuditLogsContent({ payoutSearch }) {
   const [logs, setLogs] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [summary, setSummary] = useState({ total: 0, successCount: 0, failureCount: 0, deniedCount: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const initialRange = getDateRangeForPreset("7d");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const initialDatePreset = payoutSearch ? "all" : "7d";
+  const initialRange = getDateRangeForPreset(initialDatePreset);
+  const [searchInput, setSearchInput] = useState(payoutSearch);
+  const [search, setSearch] = useState(payoutSearch);
   const [actorIdInput, setActorIdInput] = useState("");
   const [actorId, setActorId] = useState("");
   const [resourceTypeInput, setResourceTypeInput] = useState("");
   const [resourceType, setResourceType] = useState("");
-  const [eventType, setEventType] = useState("");
+  const [eventType, setEventType] = useState(payoutSearch ? PAYOUT_FILTER : "");
   const [outcome, setOutcome] = useState("");
-  const [classification, setClassification] = useState("significant");
-  const [datePreset, setDatePreset] = useState("7d");
+  const [classification, setClassification] = useState(payoutSearch ? "all" : "significant");
+  const [datePreset, setDatePreset] = useState(initialDatePreset);
   const [startDate, setStartDate] = useState(initialRange.startDate);
   const [endDate, setEndDate] = useState(initialRange.endDate);
   const [page, setPage] = useState(1);
