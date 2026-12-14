@@ -1,5 +1,21 @@
 "use client";
 
+/*
+ * Admin > Booking Monitoring  (Dev7 - Booking Management)
+ * --------------------------------------------------------
+ * Read-only list of every booking on the platform.
+ *
+ * Page layout (top to bottom):
+ *   1. Header + Refresh button
+ *   2. Mock mode notice (only when NEXT_PUBLIC_USE_MOCK_BOOKINGS=true)
+ *   3. 4 summary cards (Total / Awaiting response / Completed / Cancelled)
+ *   4. Filters card (Search + Status -> "Apply filters" / "Reset")
+ *   5. Bookings table card + pagination ("Showing x–y of N")
+ *
+ * Data: bookingService.getAdminBookings({ status, search, page, limit })
+ * Style follows the Admin "Payment Monitoring" page so the admin area looks the same.
+ */
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarCheck, CheckCircle2, Clock, Eye, RefreshCw, Search, XCircle } from "lucide-react";
@@ -18,6 +34,7 @@ import {
   getServiceLabel,
 } from "@/components/booking/bookingHelpers";
 
+// All booking statuses shown in the Status dropdown (uppercase = internal key)
 const ALL_STATUSES = [
   "REQUESTED",
   "ACCEPTED",
@@ -28,6 +45,7 @@ const ALL_STATUSES = [
   "REJECTED",
   "DISPUTED",
 ];
+// How many bookings are shown per page
 const PAGE_SIZE = 10;
 
 // The real backend expects title-case statuses ("Completed", "In Progress").
@@ -48,6 +66,7 @@ function toApiStatus(value) {
   return isBookingMockMode ? value : API_STATUS[value] || value;
 }
 
+// Shared Tailwind class strings (same look as the Payment Monitoring page)
 const INPUT =
   "rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20";
 const BUTTON =
@@ -63,11 +82,13 @@ const STAT_CARDS = [
   { key: "cancelled", title: "Cancelled", status: "CANCELLED", icon: XCircle, tone: "danger", note: "Cancelled bookings" },
 ];
 
+// Date format for the small "created on" text under each reference (Sri Lanka time)
 const CREATED_DATE = new Intl.DateTimeFormat("en-LK", {
   timeZone: "Asia/Colombo",
   dateStyle: "medium",
 });
 
+// Returns "" when the date is missing or invalid, so nothing is shown
 function formatCreated(value) {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? CREATED_DATE.format(date) : "";
@@ -82,16 +103,20 @@ export default function AdminBookingsPage() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
 
+  // Table data
   const [bookings, setBookings] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Summary card numbers: { all: 162, requested: 1, ... } (null = not loaded / failed)
   const [stats, setStats] = useState(null);
 
+  // Request counters: if a newer request starts, older responses are ignored
   const requestRef = useRef(0);
   const statsRef = useRef(0);
 
+  // Load one page of bookings for the table
   const loadBookings = useCallback(async () => {
     const requestId = ++requestRef.current;
     setLoading(true);
@@ -111,6 +136,9 @@ export default function AdminBookingsPage() {
     }
   }, [status, search, page]);
 
+  // Load the 4 summary card numbers.
+  // Each card asks for 1 booking only and reads pagination.total (read-only GET requests).
+  // allSettled: if one card fails, the other cards still show their numbers.
   const loadStats = useCallback(async () => {
     const requestId = ++statsRef.current;
     setStats(null);
@@ -127,14 +155,17 @@ export default function AdminBookingsPage() {
     setStats(next);
   }, []);
 
+  // Reload the table whenever status / search / page changes
   useEffect(() => {
     loadBookings();
   }, [loadBookings]);
 
+  // Load the summary cards once when the page opens
   useEffect(() => {
     loadStats();
   }, [loadStats]);
 
+  // "Apply filters": copy the typed values into the applied values and go to page 1
   function applyFilters(event) {
     event.preventDefault();
     setSearch(searchInput.trim());
@@ -142,6 +173,7 @@ export default function AdminBookingsPage() {
     setPage(1);
   }
 
+  // "Reset": clear everything and show all bookings again
   function resetFilters() {
     setSearchInput("");
     setStatusInput("");
@@ -150,24 +182,28 @@ export default function AdminBookingsPage() {
     setPage(1);
   }
 
+  // "Refresh": reload both the table and the summary cards
   function refreshAll() {
     loadBookings();
     loadStats();
   }
 
+  // Mock mode only: put the sample bookings back to their starting state
   function resetMockData() {
     bookingService.resetMockBookings?.();
     setPage(1);
     refreshAll();
   }
 
+  // Values used by the empty message and the pagination bar
   const hasFilters = Boolean(search || status);
   const total = pagination?.total;
   const currentPage = pagination?.page || page;
   const totalPages = pagination?.total_pages || 1;
-  const firstRow = (currentPage - 1) * PAGE_SIZE + 1;
+  const firstRow = (currentPage - 1) * PAGE_SIZE + 1; // e.g. page 2 -> starts at row 11
 
   return (
+    // pb-16 = space at the bottom so the fixed footer does not cover the content
     <div className="space-y-5 pb-16">
       {/* Header */}
       <header className="flex flex-wrap items-start justify-between gap-4">
