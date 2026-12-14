@@ -38,7 +38,12 @@ async function loadServices() {
   ));
 }
 
-export default function ServiceExplorer({ initialCategory = "", initialQuery = "" }) {
+export default function ServiceExplorer({
+  initialCategory = "",
+  initialQuery = "",
+  basePath = "/services",
+  showStandaloneHeader = true
+}) {
   const [categories, setCategories] = useState([]);
   const [services, setServices] = useState([]);
   const [categoryId, setCategoryId] = useState("All");
@@ -103,17 +108,19 @@ export default function ServiceExplorer({ initialCategory = "", initialQuery = "
 
   return (
     <div className="min-h-screen bg-[#FFF7ED] text-[#0F172A]">
-      <header className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-          <Link href="/" className="text-2xl font-black text-[#0F172A]">
-            servi<span className="text-[#F97316]">Q</span>
-          </Link>
-          <nav className="flex items-center gap-4 text-sm font-semibold">
-            <Link href="/" className="text-[#64748B] hover:text-[#EA580C]">Home</Link>
-            <span className="text-[#EA580C]">Explore services</span>
-          </nav>
-        </div>
-      </header>
+      {showStandaloneHeader && (
+        <header className="border-b border-[#E2E8F0] bg-white">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
+            <Link href="/" className="text-2xl font-black text-[#0F172A]">
+              servi<span className="text-[#F97316]">Q</span>
+            </Link>
+            <nav className="flex items-center gap-4 text-sm font-semibold">
+              <Link href="/" className="text-[#64748B] hover:text-[#EA580C]">Home</Link>
+              <span className="text-[#EA580C]">Explore services</span>
+            </nav>
+          </div>
+        </header>
+      )}
 
       <main className="mx-auto max-w-7xl px-5 pb-12 pt-7 sm:px-8">
         <div>
@@ -207,7 +214,7 @@ export default function ServiceExplorer({ initialCategory = "", initialQuery = "
                           <p className="text-xs text-[#64748B]">{service.price?.pricing_type || "Price"}</p>
                           <p className="text-xl font-extrabold text-[#EA580C]">{priceLabel(service.price)}</p>
                         </div>
-                        <Link href={`/services/${encodeURIComponent(service.id)}`} className="rounded-lg bg-[#F97316] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#EA580C]">
+                        <Link href={`${basePath}/${encodeURIComponent(service.id)}`} className="rounded-lg bg-[#F97316] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#EA580C]">
                           View details
                         </Link>
                       </div>
