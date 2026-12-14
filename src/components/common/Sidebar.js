@@ -56,6 +56,11 @@ const PORTAL_SIDEBAR_DATA = {
         icon: Layers,
       },
       {
+        href: "/admin/services",
+        label: "Service Management",
+        icon: Wrench,
+      },
+      {
         href: "/admin/bookings",
         label: "Booking Monitoring",
         icon: CalendarCheck,
