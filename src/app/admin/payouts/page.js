@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, ClipboardCheck, Clock, RefreshCw, Search } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
 import { formatMoney } from "@/components/booking/bookingHelpers";
@@ -8,7 +9,7 @@ import { apiClient } from "@/services/api";
 import { EARNINGS_STATUSES, PAYOUT_STATUSES } from "@/utils/constants";
 
 const REPORTS = {
-  payouts: { title: "Payouts", tabLabel: "Payout Status", statuses: PAYOUT_STATUSES, status: "payout_status", amount: "payout_amount", date: "created_at", dateLabel: "Created" },
+  payouts: { title: "Payout requests", tabLabel: "Payout Requests", statuses: PAYOUT_STATUSES, status: "payout_status", amount: "payout_amount", date: "created_at", dateLabel: "Created" },
   earnings: { title: "Earnings", tabLabel: "Provider Earnings", statuses: EARNINGS_STATUSES, status: "earnings_status", amount: "earnings_amount", date: "calculated_at", dateLabel: "Calculated" }
 };
 const EMPTY_FILTERS = { providerId: "", status: "", from: "", to: "", search: "", sortOrder: "" };
@@ -22,12 +23,14 @@ const PAYOUT_CARDS = [
   { status: PAYOUT_STATUSES.PENDING, icon: Clock },
   { status: PAYOUT_STATUSES.AWAITING_APPROVAL, icon: ClipboardCheck },
   { status: PAYOUT_STATUSES.PROCESSING, icon: RefreshCw },
+  { status: PAYOUT_STATUSES.FAILED, icon: AlertTriangle },
   { status: PAYOUT_STATUSES.REQUIRES_REVIEW, icon: AlertTriangle }
 ];
+const INVESTIGATION_STATUSES = [PAYOUT_STATUSES.FAILED, PAYOUT_STATUSES.REQUIRES_REVIEW];
 const STATUS_STYLES = {
   payouts: {
     [PAYOUT_STATUSES.AWAITING_APPROVAL]: "bg-[#FFEDD5] text-[#9A3412]",
-    [PAYOUT_STATUSES.APPROVED]: "bg-[#DCFCE7] text-[#166534]",
+    [PAYOUT_STATUSES.APPROVED]: "bg-[#DBEAFE] text-[#1D4ED8]",
     [PAYOUT_STATUSES.PROCESSING]: "bg-[#DBEAFE] text-[#1D4ED8]",
     [PAYOUT_STATUSES.SUCCESSFUL]: "bg-[#DCFCE7] text-[#166534]",
     [PAYOUT_STATUSES.FAILED]: "bg-[#FEE2E2] text-[#B91C1C]",
@@ -52,14 +55,36 @@ const REVIEW_ACTIONS = {
   reject: { confirm: "Confirm rejection", note: "Rejection reason for the provider", success: "Payout request rejected." }
 };
 
-function StatusBadge({ kind, value }) {
+const PAYOUT_STATUS_LABELS = {
+  [PAYOUT_STATUSES.PENDING]: "Pending submission",
+  [PAYOUT_STATUSES.APPROVED]: "Approved – awaiting payment",
+  [PAYOUT_STATUSES.REJECTED]: "Request rejected"
+};
+
+function StatusBadge({ kind, value, label }) {
   const color = STATUS_STYLES[kind][value] || "bg-[#F1F5F9] text-[#475569]";
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${color}`}>
       {kind === "earnings" && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />}
-      {value || "—"}
+      {label || (kind === "payouts" && PAYOUT_STATUS_LABELS[value]) || value || "—"}
     </span>
   );
+}
+
+function EarningsStatusBadge({ earning }) {
+  const status = earning.earnings_status;
+  if (status !== EARNINGS_STATUSES.AVAILABLE) {
+    return <StatusBadge kind="earnings" value={status} />;
+  }
+  if (earning.linked_payout?.status === PAYOUT_STATUSES.SUCCESSFUL) {
+    return <StatusBadge kind="payouts" value={PAYOUT_STATUSES.REQUIRES_REVIEW} label="Payout successful – check earning" />;
+  }
+  if (earning.linked_payout?.status) {
+    return <StatusBadge kind="payouts" value={earning.linked_payout.status} />;
+  }
+  return earning.payout_id
+    ? <StatusBadge kind="payouts" label="Linked payout unavailable" />
+    : <StatusBadge kind="earnings" value={status} label="Available for payout" />;
 }
 
 function formatDate(value) {
@@ -72,7 +97,8 @@ function detailFields(record, kind) {
     return [
       ["Method", record.payout_method],
       ["Initiated", formatDate(record.initiated_at)],
-      ["Completed", formatDate(record.completed_at)]
+      ["Completed", formatDate(record.completed_at)],
+      ["External transaction reference", record.external_txn_ref || "Not available"]
     ];
   }
   return [
@@ -84,7 +110,7 @@ function detailFields(record, kind) {
   ];
 }
 
-function LinkedEarnings({ payoutId }) {
+function LinkedEarnings({ payoutId, payoutStatus }) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -108,6 +134,7 @@ function LinkedEarnings({ payoutId }) {
 
   return (
     <div className="space-y-2">
+      <p className="text-sm text-[#64748B]">{result.pagination.total.toLocaleString()} linked {result.pagination.total === 1 ? "earning" : "earnings"}</p>
       <ul className="divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] px-3 text-sm">
         {result.data.map((earning) => (
           <li key={earning._id} className="flex flex-wrap items-start justify-between gap-2 py-2">
@@ -115,7 +142,7 @@ function LinkedEarnings({ payoutId }) {
               <span className="block font-medium">{formatMoney(earning.earnings_amount, earning.currency)}</span>
               <span className="block text-xs text-[#64748B]">Booking {earning.booking_id || "—"}</span>
             </div>
-            <StatusBadge kind="earnings" value={earning.earnings_status} />
+            <EarningsStatusBadge earning={{ ...earning, payout_id: payoutId, linked_payout: { status: payoutStatus } }} />
           </li>
         ))}
       </ul>
@@ -146,6 +173,7 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
   const canReview = isPayout && record?.payout_status === PAYOUT_STATUSES.AWAITING_APPROVAL;
   const isPending = isPayout && record?.payout_status === PAYOUT_STATUSES.PENDING;
   const eligibility = record?.eligibility;
+  const checksPassed = Boolean(eligibility && !eligibility.issue);
 
   function refreshDetails() {
     setError("");
@@ -173,6 +201,7 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
     event.preventDefault();
     const allowed = decision === "submit_for_approval" ? isPending : canReview;
     if (!allowed || !decision || saving) return;
+    if (decision !== "reject" && !checksPassed) return;
     const trimmedReason = reason.trim();
     if (decision === "reject" && trimmedReason.length < 3) {
       setActionError("Enter a rejection reason of at least 3 characters.");
@@ -236,7 +265,7 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
               <dt className="font-semibold text-[#0F172A]">{label}</dt>
               <dd className="text-[#64748B]">
                 {label === "Status" && value ? (
-                  <StatusBadge kind={kind} value={value} />
+                  isPayout ? <StatusBadge kind={kind} value={value} /> : <EarningsStatusBadge earning={record} />
                 ) : value || "-"}
               </dd>
             </div>
@@ -249,9 +278,20 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
           <p className="mt-1 whitespace-pre-wrap break-words">{record.rejection_reason || "No rejection reason on file."}</p>
         </div>
       )}
+      {isPayout && INVESTIGATION_STATUSES.includes(record?.payout_status) && (
+        <div className="mt-4 rounded-lg bg-[#FFF7ED] p-3 text-sm text-[#9A3412]">
+          <p className="font-semibold">Failure or review reason</p>
+          <p className="mt-1 whitespace-pre-wrap break-words">{record.failure_reason || "No reason on file."}</p>
+        </div>
+      )}
+      {isPayout && record && (
+        <Link href={{ pathname: "/admin/audit-logs", query: { payoutId: id } }} className={`mt-4 inline-flex ${BUTTON}`}>
+          View audit history
+        </Link>
+      )}
       {record?.linked_payout && (
         <button type="button" className={`mt-4 ${BUTTON}`} onClick={() => onOpenPayout(record.linked_payout.id)}>
-          View payout {record.linked_payout.reference || record.linked_payout.id}
+          View request {record.linked_payout.reference || record.linked_payout.id}
         </button>
       )}
       {(canReview || isPending) && (
@@ -261,8 +301,8 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
               <dl className="grid gap-2 sm:grid-cols-2">
                 {[
                   ["Requested amount", formatMoney(record.payout_amount, record.currency)],
-                  ["Eligible linked total", formatMoney(eligibility.eligibleLinkedTotal, record.currency)],
-                  ["Destination", eligibility.destinationConfigured ? "On file" : "Missing"],
+                  ["Eligible linked earnings", formatMoney(eligibility.eligibleLinkedTotal, record.currency)],
+                  ["Payout destination", eligibility.destinationConfigured ? "Configured" : "Missing"],
                   ...(eligibility.shortfall > 0 ? [["Shortfall", formatMoney(eligibility.shortfall, record.currency)]] : [])
                 ].map(([label, value]) => (
                   <div key={label}><dt className="font-semibold text-[#0F172A]">{label}</dt><dd>{value}</dd></div>
@@ -276,13 +316,14 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
               )}
             </div>
           )}
+          {!eligibility && <p role="alert" className="text-sm text-[#B91C1C]">Payout eligibility checks are unavailable. Reopen the request to try again.</p>}
           <p id="payout-decision-help" className="text-sm text-[#475569]">
             {isPending ? "Submit this request to the approval queue after checking its destination and linked earnings." : "Approval makes this request available for payout processing."}
           </p>
           {!decision ? (
             <div className="flex flex-wrap gap-2">
-              {isPending && <button type="button" className={PRIMARY_BUTTON} disabled={Boolean(eligibility?.issue)} onClick={() => setDecision("submit_for_approval")}>Submit for approval</button>}
-              <button type="button" className={isPending ? BUTTON : PRIMARY_BUTTON} disabled={!canReview || Boolean(eligibility?.issue)} aria-describedby="payout-decision-help" onClick={() => setDecision("approve")}>Approve</button>
+              {isPending && <button type="button" className={PRIMARY_BUTTON} disabled={!checksPassed} onClick={() => setDecision("submit_for_approval")}>Submit for approval</button>}
+              <button type="button" className={isPending ? BUTTON : PRIMARY_BUTTON} disabled={!canReview || !checksPassed} aria-describedby="payout-decision-help" onClick={() => setDecision("approve")}>Approve</button>
               <button type="button" className={REJECT_BUTTON} disabled={!canReview} aria-describedby="payout-decision-help" onClick={() => setDecision("reject")}>Reject</button>
             </div>
           ) : (
@@ -317,7 +358,7 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
         </section>
         <section aria-labelledby="payout-linked-earnings" className="min-w-0 space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
           <h2 id="payout-linked-earnings" className="font-semibold text-[#0F172A]">Linked earnings</h2>
-          <LinkedEarnings payoutId={id} />
+          {record && <LinkedEarnings payoutId={id} payoutStatus={record.payout_status} />}
         </section>
       </div>
     );
@@ -333,10 +374,16 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
 function PayoutSummary({ counts, selectedStatus, onFilter }) {
   return (
     <section aria-label="Payout status summary" className="space-y-3">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {PAYOUT_CARDS.map(({ status, icon }) => (
           <div key={status} className="relative [&>div]:h-full">
-            <StatCard title={status} value={counts?.[status]?.toLocaleString() ?? "—"} icon={icon} />
+            <StatCard
+              title={status}
+              value={counts?.[status]?.toLocaleString() ?? "—"}
+              icon={icon}
+              change={selectedStatus === status ? "Clear filter" : "Filter requests"}
+              changeTone={selectedStatus === status ? "warning" : "neutral"}
+            />
             <button
               type="button"
               aria-label={`Filter payouts by ${status}`}
@@ -401,7 +448,8 @@ function FinanceReport({ kind, initialPayoutId, onOpenPayout }) {
 
   const rows = result?.data ?? [];
   const pagination = result?.pagination;
-  const columns = ["Reference", "Provider", "Amount", report.dateLabel, "Status", ...(kind === "earnings" ? ["Payout"] : []), "Actions"];
+  const isEarnings = kind === "earnings";
+  const columns = ["Reference", "Provider", "Amount", report.dateLabel, isEarnings ? "Earning / payout status" : "Status", ...(isEarnings ? ["Payout request"] : []), "Actions"];
 
   return (
     <>
@@ -428,7 +476,7 @@ function FinanceReport({ kind, initialPayoutId, onOpenPayout }) {
           <input className={INPUT} maxLength={24} value={draft.providerId} onChange={(event) => setDraft({ ...draft, providerId: event.target.value })} />
         </label>
         <label className="grid gap-1 text-sm">
-          Status
+          {isEarnings ? "Earning record status" : "Status"}
           <select className={INPUT} value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}>
             <option value="">All statuses</option>
             {Object.values(report.statuses).map((status) => <option key={status}>{status}</option>)}
@@ -458,7 +506,7 @@ function FinanceReport({ kind, initialPayoutId, onOpenPayout }) {
     <section aria-labelledby="finance-report-title" className="space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="finance-report-title" className="border-l-2 border-[#F97316] pl-2 text-base font-semibold text-[#0F172A]">
-          {kind === "payouts" ? "Provider payout transactions" : "Provider earnings records"}
+          {kind === "payouts" ? "Provider payout requests" : "Provider earnings records"}
         </h2>
         {pagination && <span className="rounded-full bg-[#FFF7ED] px-3 py-1 text-xs font-semibold text-[#9A3412]">{pagination.total.toLocaleString()} records</span>}
       </header>
@@ -483,7 +531,9 @@ function FinanceReport({ kind, initialPayoutId, onOpenPayout }) {
             <tbody className="divide-y divide-[#E2E8F0]">
               {rows.map((row) => {
                 const selected = selectedId === row._id;
-                const action = [PAYOUT_STATUSES.PENDING, PAYOUT_STATUSES.AWAITING_APPROVAL].includes(row.payout_status) ? "Review" : "View";
+                let action = "View details";
+                if ([PAYOUT_STATUSES.PENDING, PAYOUT_STATUSES.AWAITING_APPROVAL].includes(row.payout_status)) action = "Review request";
+                if (INVESTIGATION_STATUSES.includes(row.payout_status)) action = "Investigate";
                 return (
                 <tr key={row._id} className={selected ? "bg-[#FFF7ED]" : "hover:bg-[#F8FAFC]"}>
                   <td className="px-3 py-3 font-medium">{row.payout_reference || row._id}</td>
@@ -493,18 +543,17 @@ function FinanceReport({ kind, initialPayoutId, onOpenPayout }) {
                   </td>
                   <td className="px-3 py-3">{formatMoney(row[report.amount], row.currency)}</td>
                   <td className="px-3 py-3">{formatDate(row[report.date])}</td>
-                  <td className="px-3 py-3"><StatusBadge kind={kind} value={row[report.status]} /></td>
-                  {kind === "earnings" && (
+                  <td className="px-3 py-3">
+                    {isEarnings ? <EarningsStatusBadge earning={row} /> : <StatusBadge kind={kind} value={row[report.status]} />}
+                  </td>
+                  {isEarnings && (
                     <td className="px-3 py-3">
                       {row.linked_payout ? (
-                        <div className="grid justify-items-start gap-1">
-                          <button type="button" className="font-semibold text-[#9A3412] underline" onClick={() => onOpenPayout(row.linked_payout.id)}>
-                            {row.linked_payout.reference || row.linked_payout.id}
-                          </button>
-                          <StatusBadge kind="payouts" value={row.linked_payout.status} />
-                        </div>
+                        <button type="button" className="font-semibold text-[#9A3412] underline" onClick={() => onOpenPayout(row.linked_payout.id)}>
+                          View request <span className="block text-xs font-normal">{row.linked_payout.reference || row.linked_payout.id}</span>
+                        </button>
                       ) : (
-                        <span className="text-[#64748B]">{row.payout_id ? "Linked payout unavailable" : "Not linked"}</span>
+                        <span className="text-[#64748B]">{row.payout_id ? "Unavailable" : "—"}</span>
                       )}
                     </td>
                   )}

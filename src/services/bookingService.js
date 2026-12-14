@@ -2,6 +2,9 @@ import { apiClient } from "./api";
 import { bookingMock } from "./mock/bookingMock";
 
 // true -> data comes from the mock file, false -> from the real backend
+// Booking data source. Set this in .env.local, then restart `npm run dev`:
+//   NEXT_PUBLIC_USE_MOCK_BOOKINGS=true  -> mock data (no backend needed)
+//   NEXT_PUBLIC_USE_MOCK_BOOKINGS=false -> real backend and database (also the default if the line is missing)
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_BOOKINGS === "true";
 
 // Builds "?a=1&b=2" and skips empty values (undefined, null, "")

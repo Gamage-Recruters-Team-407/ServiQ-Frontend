@@ -185,8 +185,10 @@ export default function ProviderBookingDetailsPage() {
   const status = String(booking.booking_status || "").toUpperCase();
   const isActiveJob = ["ACCEPTED", "CONFIRMED", "IN_PROGRESS"].includes(status);
   // Link to Dev9's chat
-  const showChat = !["CANCELLED", "REJECTED"].includes(status);
-  const chatHref = BOOKING_LINKS.providerChat ? BOOKING_LINKS.providerChat(id) : null;
+  const showChat = status === "CONFIRMED";
+  const chatHref = BOOKING_LINKS.providerChat
+    ? BOOKING_LINKS.providerChat(id, getCustomerLabel(booking))
+    : null;
 
   return (
     <div className="mx-auto max-w-5xl">

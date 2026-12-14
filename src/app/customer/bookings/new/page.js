@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { bookingService } from "@/services/bookingService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import StateMessage from "@/components/booking/StateMessage";
+import { BOOKING_LINKS } from "@/components/booking/bookingLinks";
 import {
   formatMoney,
   formatSchedule,
@@ -184,12 +185,20 @@ function CreateBookingForm() {
           </dl>
           <p className="mt-6 text-sm text-[#64748B]">The provider will review your request. You will see the update in My Bookings.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            {newId && (
+            {newId && String(created.booking_status || "").toUpperCase() === "CONFIRMED" && (
               <Link
                 href={`/customer/bookings/${newId}`}
                 className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
               >
                 View booking
+              </Link>
+            )}
+            {newId && (
+              <Link
+                href={BOOKING_LINKS.customerChat(newId, getProviderLabel(created))}
+                className="rounded-lg border border-[#F97316] px-4 py-2 text-sm font-semibold text-[#C2410C] hover:bg-[#FFF7ED]"
+              >
+                Message to provider
               </Link>
             )}
             <Link
