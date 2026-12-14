@@ -7,7 +7,7 @@ const DEMO_CUSTOMER_ID = "demo_customer";
 const DEMO_PROVIDER_ID = "demo_provider";
 const DEFAULT_DEMO_BOOKING_ID = "demo-booking-01";
 const DEMO_REACTIONS = ["👍", "❤️", "😂", "😮", "🙏"];
-const DEMO_SENDABLE_STATUSES = new Set(["requested", "accepted", "confirmed", "in progress"]);
+const DEMO_SENDABLE_STATUSES = new Set(["confirmed"]);
 const DEMO_MESSAGING_ENABLED =
   process.env.NODE_ENV === "development" &&
   process.env.NEXT_PUBLIC_MESSAGING_DEMO_MODE === "true";
@@ -97,6 +97,26 @@ function getDemoMessageId() {
 
 function demoResponse(data, meta = null) {
   return { success: true, data, ...(meta ? { meta } : {}) };
+}
+
+function filterConversations(conversations = [], { query = "", filter = "all" } = {}) {
+  const searchTerms = String(query).trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+
+  return conversations.filter((conversation) => {
+    if (filter === "unread" && !(Number(conversation.unread_count) > 0)) return false;
+    if (searchTerms.length === 0) return true;
+
+    const bookingId = String(conversation.booking_id || "");
+    const searchableText = [
+      conversation.participant?.display_name,
+      conversation.latest_message?.content,
+      conversation.booking_status,
+      bookingId,
+      `Booking #${bookingId.slice(-6)}`
+    ].filter(Boolean).join(" ").toLocaleLowerCase();
+
+    return searchTerms.every((term) => searchableText.includes(term));
+  });
 }
 
 function demoGetConversations(limit) {
@@ -224,6 +244,7 @@ function demoReactToMessage(bookingId, messageId, emoji) {
 }
 
 export const messagingService = {
+  filterConversations,
   getConversations: (limit = 20) => DEMO_MESSAGING_ENABLED
     ? Promise.resolve(demoGetConversations(limit))
     : apiClient(`/messages?limit=${encodeURIComponent(limit)}`),

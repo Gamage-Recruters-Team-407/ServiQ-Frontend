@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Reply, Send, SmilePlus, X } from "lucide-react";
+import { CheckCircle2, LoaderCircle, MessageCircle, Reply, Send, SmilePlus, X } from "lucide-react";
 
 const REACTIONS = [
   { emoji: "👍", label: "Like" },
@@ -20,6 +20,18 @@ function getSenderId(sender) {
 
 function getMessageId(message) {
   return String(message?.id || message?._id || "");
+}
+
+function getParticipantInitials(name) {
+  const initials = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+  return initials || "?";
 }
 
 function isOwnMessage(message, currentUserId) {
@@ -71,6 +83,7 @@ function formatMessageDay(value, now = new Date()) {
 export default function BookingMessageThread({
   bookingReference,
   participantName = "Booking participant",
+  bookingStatus = "",
   currentUserId,
   messages = [],
   loading = false,
@@ -139,23 +152,47 @@ export default function BookingMessageThread({
   }
 
   return (
-    <section className="flex h-[min(70vh,680px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
-      <header className="border-b border-[#E2E8F0] px-5 py-4">
-        <h2 className="font-semibold text-[#0F172A]">{participantName}</h2>
-        {bookingReference && (
-          <p className="mt-1 text-xs text-[#64748B]">Booking {bookingReference}</p>
+    <section className="flex h-[min(76vh,760px)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
+      <header className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#FED7AA] bg-[#FFF7ED] text-base font-bold text-[#C2410C]">
+            {getParticipantInitials(participantName)}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-bold text-[#0F172A] sm:text-lg">{participantName}</h2>
+            {bookingReference && (
+              <p className="mt-0.5 truncate text-xs text-[#64748B]">{bookingReference}</p>
+            )}
+          </div>
+        </div>
+        {String(bookingStatus).toLowerCase() === "confirmed" && (
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F0FDF4] px-3 py-1.5 text-xs font-semibold text-[#15803D]">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            Confirmed
+          </span>
         )}
       </header>
 
       <ol
         aria-label="Message history"
         aria-live="polite"
-        className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAFC] p-4 sm:p-5"
+        className="flex-1 space-y-4 overflow-y-auto bg-[#FFFAF4] p-4 sm:p-6"
       >
         {loading ? (
-          <li className="py-8 text-center text-sm text-[#64748B]">Loading messages...</li>
+          <li role="status" className="flex flex-col items-center py-16 text-center">
+            <LoaderCircle className="h-7 w-7 animate-spin text-[#F97316]" aria-hidden="true" />
+            <span className="mt-3 text-sm font-medium text-[#64748B]">Loading your conversation...</span>
+          </li>
         ) : messages.length === 0 ? (
-          <li className="py-8 text-center text-sm text-[#64748B]">No messages yet.</li>
+          <li className="flex flex-col items-center py-16 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#F97316] shadow-sm ring-1 ring-[#E2E8F0]">
+              <MessageCircle className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <p className="mt-4 text-base font-bold text-[#0F172A]">Start the conversation</p>
+            <p className="mt-1 max-w-xs text-sm text-[#64748B]">
+              Send a message to coordinate the details for this booking.
+            </p>
+          </li>
         ) : (
           messagesWithDayLabels.map(({ message, dayLabel }) => {
             const ownMessage = isOwnMessage(message, currentUserId);
@@ -173,7 +210,7 @@ export default function BookingMessageThread({
               >
                 {dayLabel && (
                   <div className="my-1 flex w-full justify-center">
-                    <span className="rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-[11px] font-medium text-[#64748B] shadow-sm">
+                    <span className="rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#64748B] shadow-sm">
                       {dayLabel}
                     </span>
                   </div>
@@ -183,7 +220,7 @@ export default function BookingMessageThread({
                     <div
                       role="group"
                       aria-label="Choose a reaction"
-                      className={`absolute -top-11 z-10 flex gap-1 rounded-full border border-[#E2E8F0] bg-white p-1 shadow-lg ${
+                      className={`absolute -top-11 z-10 flex gap-1 rounded-full border border-[#CBD5E1] bg-white p-1 shadow-lg ${
                         ownMessage ? "right-0" : "left-0"
                       }`}
                     >
@@ -203,7 +240,7 @@ export default function BookingMessageThread({
                   )}
                   {!readOnly && typeof onReactMessage === "function" && openReactionMessageId !== messageId && (
                     <div
-                      className={`absolute -top-9 z-10 flex gap-1 rounded-lg border border-[#E2E8F0] bg-white p-1 shadow-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${
+                      className={`absolute -top-9 z-10 flex gap-1 rounded-lg border border-[#CBD5E1] bg-white p-1 shadow-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${
                         ownMessage ? "right-0" : "left-0"
                       }`}
                     >
@@ -238,7 +275,7 @@ export default function BookingMessageThread({
                     className={`w-fit max-w-full rounded-2xl px-4 py-2.5 ${
                       ownMessage
                         ? "rounded-br-md bg-[#F97316] text-white"
-                        : "rounded-bl-md border border-[#E2E8F0] bg-white text-[#0F172A]"
+                        : "rounded-bl-md border border-[#CBD5E1] bg-white text-[#0F172A] shadow-sm"
                     }`}
                   >
                     {message.reply_to_id && (
@@ -301,7 +338,7 @@ export default function BookingMessageThread({
       </ol>
 
       {(error || sendError || reactionError) && (
-        <div role="alert" className="border-t border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">
+        <div role="alert" className="border-t border-red-100 bg-red-50 px-5 py-3 text-sm text-red-700">
           <p>{sendError || reactionError || error}</p>
           {error && onRetry && (
             <button
@@ -316,13 +353,14 @@ export default function BookingMessageThread({
       )}
 
       {readOnly ? (
-        <p className="border-t border-[#E2E8F0] px-5 py-4 text-center text-sm text-[#64748B]">
-          This conversation is read-only.
-        </p>
+        <div className="flex items-center justify-center gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4 text-center text-sm text-[#64748B]">
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          <span>This conversation is read-only.</span>
+        </div>
       ) : (
-        <div className="border-t border-[#E2E8F0] p-3 sm:p-4">
+        <div className="border-t border-[#E2E8F0] bg-white p-4 sm:p-5">
           {replyTarget && (
-            <div className="mb-3 flex items-start justify-between gap-3 rounded-lg border-l-2 border-[#F97316] bg-[#FFF7ED] px-3 py-2">
+            <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-[#FED7AA] border-l-4 border-l-[#F97316] bg-[#FFFAF4] px-3 py-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#C2410C]">
                   Replying to {isOwnMessage(replyTarget, currentUserId) ? "you" : participantName}
@@ -349,13 +387,13 @@ export default function BookingMessageThread({
               placeholder="Write a message..."
               maxLength={2000}
               disabled={loading || sending}
-              className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-4 py-3 text-sm text-[#0F172A] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 disabled:bg-[#F8FAFC]"
+              className="min-w-0 flex-1 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-sm text-[#0F172A] outline-none transition placeholder:text-[#94A3B8] focus:border-[#F97316] focus:bg-white focus:ring-2 focus:ring-[#F97316]/20 disabled:cursor-not-allowed disabled:bg-[#F8FAFC]"
             />
             <button
               type="submit"
               disabled={loading || sending || !draft.trim() || typeof onSendMessage !== "function"}
               aria-label="Send message"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F97316] px-4 py-3 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F97316] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">{sending ? "Sending..." : "Send"}</span>
