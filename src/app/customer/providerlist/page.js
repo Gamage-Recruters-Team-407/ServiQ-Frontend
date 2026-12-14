@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import Link from "next/link";
 import { getCustomerProviderList } from "@/services/publicProviderService";
 import { assetUrl } from "@/services/providerService";
 import ProviderAvailability from "@/components/schedule/ProviderAvailability";
@@ -14,33 +15,50 @@ export default function CustomerProvidersPage() {
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState("rating");
   const [selectedId, setSelectedId] = useState(null);
+  const [compareIds, setCompareIds] = useState([]);
+  const MAX_COMPARE = 3;
   const panelRef = useRef(null);
 
+
+
+  const [reloadVersion, setReloadVersion] = useState(0);
+
   useEffect(() => {
-    fetchProviders();
-  }, []);
+    let active = true;
 
-  const fetchProviders = async () => {
-    try {
-      setLoading(true);
-      setError("");
+    getCustomerProviderList()
+      .then((response) => {
+        if (!active) return;
 
-      const response = await getCustomerProviderList();
+        if (response.success) {
+          setProviders(response.data || []);
+        } else {
+          setError(response.message || "Unable to load providers");
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
 
-      if (response.success) {
-        setProviders(response.data || []);
-      } else {
-        setError(response.message || "Unable to load providers");
-      }
-    } catch (err) {
-      console.error("Provider loading error:", err);
-      setError(
-        err.response?.data?.message ||
+        console.error("Provider loading error:", err);
+        setError(
+          err.response?.data?.message ||
+          err.message ||
           "Unable to load providers. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadVersion]);
+
+  const fetchProviders = () => {
+    setLoading(true);
+    setError("");
+    setReloadVersion((version) => version + 1);
   };
 
   const categories = useMemo(() => {
@@ -64,6 +82,7 @@ export default function CustomerProvidersPage() {
         p.provider_type,
         ...(p.service_categories || []).map((c) => c.name),
         ...(p.coverage_areas?.cities || []),
+        ...(p.coverage_areas?.regions || []),
         ...(p.coverage_areas?.areas || []),
       ]
         .join(" ")
@@ -104,6 +123,20 @@ export default function CustomerProvidersPage() {
   // The opened provider goes on top; all others move below it
   const selectedProvider = providers.find((p) => p.provider_id === selectedId);
   const others = visible.filter((p) => p.provider_id !== selectedId);
+
+  const toggleComparison = (id) => {
+    const providerId = String(id);
+
+    setCompareIds((current) => {
+      if (current.includes(providerId)) {
+        return current.filter((item) => item !== providerId);
+      }
+
+      if (current.length >= MAX_COMPARE) return current;
+
+      return [...current, providerId];
+    });
+  };
 
   const renderCard = (provider) => {
     const rating = Number(provider.rating_average || 0);
@@ -249,7 +282,18 @@ export default function CustomerProvidersPage() {
         </div>
 
         {/* CTA */}
-        <div className="mt-auto pt-5">
+        <div className="mt-auto space-y-2 pt-5">
+          <button
+            type="button"
+            aria-pressed={compareIds.includes(String(provider.provider_id))}
+            disabled={compareIds.length >= MAX_COMPARE && !compareIds.includes(String(provider.provider_id))}
+            onClick={() => toggleComparison(provider.provider_id)}
+            className="w-full rounded-xl border border-orange-400 px-4 py-3 text-sm font-bold text-orange-600 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {compareIds.includes(String(provider.provider_id))
+              ? "Remove from Compare"
+              : "Add to Compare"}
+          </button>
           <button
             type="button"
             onClick={() => showAvailability(isOpen ? null : provider.provider_id)}
@@ -376,6 +420,35 @@ export default function CustomerProvidersPage() {
 
         {/* ---------- Results ---------- */}
         <main className="pt-6">
+          {compareIds.length > 0 && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-white p-4 shadow-sm">
+              <div>
+                <p className="text-sm font-bold">
+                  {compareIds.length} of {MAX_COMPARE} providers selected
+                </p>
+                <p className="text-xs text-slate-500">
+                  Select two or three providers to compare.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCompareIds([])}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold"
+                >
+                  Clear Selection
+                </button>
+                {compareIds.length >= 2 && (
+                  <Link
+                    href={`/customer/compare?ids=${encodeURIComponent(compareIds.join(","))}`}
+                    className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-bold text-white"
+                  >
+                    Compare Providers
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
           {!loading && (
             <p className="mb-5 text-sm text-[#708090]">
               Showing{" "}
