@@ -1,44 +1,46 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
 
 :root {
-  /* Color Palette */
-  --bg-primary: #090d16;
-  --bg-secondary: #0f172a;
-  --bg-tertiary: #1e293b;
-  --bg-card: rgba(17, 24, 39, 0.75);
-  --bg-card-hover: rgba(30, 41, 59, 0.85);
-  --bg-glass: rgba(255, 255, 255, 0.04);
-  --bg-glass-strong: rgba(255, 255, 255, 0.08);
+  /* Color Palette - Orange & White design system */
+  --bg-primary: #ffffff;        /* Main background */
+  --bg-secondary: #fff7ed;      /* Secondary background (Warm White) */
+  --bg-tertiary: #ffedd5;       /* Information / soft fills (Light Orange) */
+  --bg-card: #ffffff;           /* Cards / forms */
+  --bg-card-hover: #fff7ed;
+  --bg-glass: rgba(249, 115, 22, 0.05);
+  --bg-glass-strong: rgba(249, 115, 22, 0.1);
 
   /* Accents & Brand */
-  --brand-primary: #6366f1;
-  --brand-primary-hover: #4f46e5;
-  --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%);
-  --brand-glow: 0 0 25px rgba(99, 102, 241, 0.35);
+  --brand-primary: #f97316;        /* Primary buttons / active nav */
+  --brand-primary-hover: #ea580c;  /* Button hover */
+  --brand-soft: #fdba74;           /* Secondary accent */
+  --brand-gradient: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  --brand-glow: 0 4px 14px rgba(249, 115, 22, 0.3);
 
-  --accent-cyan: #06b6d4;
-  --accent-cyan-glow: 0 0 20px rgba(6, 182, 212, 0.3);
-  --accent-emerald: #10b981;
-  --accent-amber: #f59e0b;
-  --accent-rose: #f43f5e;
-  --accent-purple: #a855f7;
+  --accent-cyan: #fdba74;          /* legacy name - now Soft Orange */
+  --accent-cyan-glow: 0 0 20px rgba(253, 186, 116, 0.4);
+  --accent-emerald: #15803d;       /* Success */
+  --accent-amber: #b45309;         /* Warning */
+  --accent-rose: #dc2626;          /* Error / Cancelled */
+  --accent-purple: #ea580c;        /* legacy name - now Dark Orange */
 
   /* Text Colors */
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
   --text-muted: #64748b;
-  --text-inverse: #0f172a;
+  --text-inverse: #ffffff;
 
   /* Borders & Dividers */
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(99, 102, 241, 0.6);
-  --border-light: rgba(255, 255, 255, 0.15);
+  --border-subtle: #e2e8f0;
+  --border-focus: rgba(249, 115, 22, 0.6);
+  --border-light: #e2e8f0;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 30px rgba(99, 102, 241, 0.25);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-glow: 0 0 30px rgba(249, 115, 22, 0.18);
 
   /* Typography */
   --font-heading: 'Plus Jakarta Sans', sans-serif;
@@ -56,7 +58,8 @@
   --transition-smooth: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Reset and Global Styles */
+/* Reset and Global Styles (inside @layer base so Tailwind utilities can override them) */
+@layer base {
 * {
   box-sizing: border-box;
   margin: 0;
@@ -108,6 +111,7 @@ input, select, textarea {
   font-family: inherit;
   color: inherit;
 }
+}
 
 /* Layout Utilities */
 .container {
@@ -130,9 +134,7 @@ input, select, textarea {
 /* Glassmorphism Card Utility */
 .glass-panel {
   background: var(--bg-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   transition: all var(--transition-normal);
@@ -140,7 +142,7 @@ input, select, textarea {
 
 .glass-panel:hover {
   border-color: var(--border-light);
-  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
 }
 
 /* Glowing Brand Buttons */
@@ -158,14 +160,15 @@ input, select, textarea {
 }
 
 .btn-primary {
-  background: var(--brand-gradient);
+  background: var(--brand-primary);
   color: #ffffff;
   box-shadow: var(--brand-glow);
 }
 
 .btn-primary:hover {
+  background: var(--brand-primary-hover);
   transform: translateY(-2px);
-  box-shadow: 0 0 35px rgba(99, 102, 241, 0.5);
+  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.45);
 }
 
 .btn-secondary {
@@ -175,8 +178,8 @@ input, select, textarea {
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: var(--border-light);
+  background: var(--bg-tertiary);
+  border-color: var(--brand-soft);
   transform: translateY(-2px);
 }
 
@@ -221,7 +224,7 @@ input, select, textarea {
 .form-textarea {
   width: 100%;
   padding: 0.75rem 1rem;
-  background: rgba(15, 23, 42, 0.8);
+  background: #ffffff;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   color: var(--text-primary);
@@ -234,7 +237,7 @@ input, select, textarea {
 .form-textarea:focus {
   border-color: var(--brand-primary);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
 }
 
 /* Status Badges */
@@ -251,39 +254,39 @@ input, select, textarea {
 }
 
 .badge-success {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
 }
 
 .badge-pending {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
 }
 
 .badge-warning {
-  background: rgba(249, 115, 22, 0.15);
-  color: #fb923c;
-  border: 1px solid rgba(249, 115, 22, 0.3);
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
 }
 
 .badge-danger {
-  background: rgba(244, 63, 94, 0.15);
-  color: #fb7185;
-  border: 1px solid rgba(244, 63, 94, 0.3);
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
 }
 
 .badge-info {
-  background: rgba(6, 182, 212, 0.15);
-  color: #38bdf8;
-  border: 1px solid rgba(6, 182, 212, 0.3);
+  background: #fff7ed;
+  color: #ea580c;
+  border: 1px solid #fed7aa;
 }
 
 .badge-neutral {
-  background: rgba(148, 163, 184, 0.15);
-  color: #cbd5e1;
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
 }
 
 /* Portal Dashboard Layouts */
@@ -330,8 +333,8 @@ input, select, textarea {
 }
 
 .portal-nav-link.active {
-  background: rgba(99, 102, 241, 0.15);
-  color: #818cf8;
+  background: var(--bg-tertiary);
+  color: var(--brand-primary-hover);
   border-left: 3px solid var(--brand-primary);
   font-weight: 600;
 }
@@ -383,7 +386,7 @@ input, select, textarea {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-secondary);
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -395,7 +398,7 @@ input, select, textarea {
 }
 
 .data-table tr:hover td {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-secondary);
 }
 
 /* Animations */
@@ -409,8 +412,8 @@ input, select, textarea {
 }
 
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.2); }
-  50% { box-shadow: 0 0 30px rgba(99, 102, 241, 0.5); }
+  0%, 100% { box-shadow: 0 0 15px rgba(249, 115, 22, 0.2); }
+  50% { box-shadow: 0 0 30px rgba(249, 115, 22, 0.45); }
 }
 
 .pulse-glow {
