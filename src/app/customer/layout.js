@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Sidebar from "@/components/common/Sidebar";
 import Navbar from "@/components/common/Navbar";
