@@ -12,13 +12,16 @@
  *   3. Success card           - after the request is sent
  *
  * Data: bookingService.createBooking(payload)
+ * Names in "Your selection": loaded with serviceService (read-only GET requests).
+ * If a name cannot be found, the short ID label is shown instead ("Service #ff3019").
  */
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { bookingService } from "@/services/bookingService";
+import { serviceService } from "@/services/serviceService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import StateMessage from "@/components/booking/StateMessage";
 import { BOOKING_LINKS } from "@/components/booking/bookingLinks";
@@ -83,6 +86,51 @@ function Field({ id, label, required = false, error, className = "", children })
   );
 }
 
+// API lists can come as data: [...] or data: { items / services / providers: [...] }
+function toList(res) {
+  const data = res?.data;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.services)) return data.services;
+  if (Array.isArray(data?.providers)) return data.providers;
+  return [];
+}
+
+// True when one of the object's ID fields equals the ID from the URL
+function hasId(item, id, keys) {
+  return keys.some((key) => item?.[key] && String(item[key]) === String(id));
+}
+
+// Load the service name and provider name for the "Your selection" box.
+// Read-only GET requests. Any failure just returns "" (the ID label is shown instead).
+async function loadSelectionNames(serviceId, providerId) {
+  const [providersResult, servicesResult] = await Promise.allSettled([
+    serviceService.getPublicProviders(),
+    serviceService.getProviderServices(providerId),
+  ]);
+
+  // Provider name from the public provider list
+  const providers = providersResult.status === "fulfilled" ? toList(providersResult.value) : [];
+  const provider = providers.find((p) => hasId(p, providerId, ["provider_id", "user_id", "id", "_id"]));
+  const providerName = provider?.name || provider?.business_name || "";
+
+  // Service name from this provider's services, or from the service itself
+  const services = servicesResult.status === "fulfilled" ? toList(servicesResult.value) : [];
+  const service = services.find((item) => hasId(item, serviceId, ["id", "_id", "service_id"]));
+  let serviceName = service?.name || service?.title || service?.service?.name || "";
+
+  if (!serviceName) {
+    try {
+      const res = await serviceService.getServiceById(serviceId);
+      serviceName = res?.data?.name || res?.data?.title || res?.data?.service?.name || "";
+    } catch {
+      serviceName = "";
+    }
+  }
+
+  return { serviceName, providerName };
+}
+
 const backLink = (
   <Link href="/customer/bookings" className="text-sm font-semibold text-[#64748B] hover:text-[#EA580C]">
     ← Back to My Bookings
@@ -109,8 +157,28 @@ function CreateBookingForm() {
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(null);
 
+  // Names for the "Your selection" box ("" until loaded / if not found)
+  const [names, setNames] = useState({ serviceName: "", providerName: "" });
+
+  useEffect(() => {
+    if (!serviceId || !providerId) return;
+    let active = true; // ignore the result if the page was left
+    loadSelectionNames(serviceId, providerId).then((result) => {
+      if (active) setNames(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [serviceId, providerId]);
+
   // Used only to show labels for the selected service/provider
-  const selection = { service_id: serviceId, provider_id: providerId };
+  // (getServiceLabel / getProviderLabel use the name first, then the short ID)
+  const selection = {
+    service_id: serviceId,
+    provider_id: providerId,
+    service_name: names.serviceName,
+    provider_name: names.providerName,
+  };
 
   function updateField(event) {
     const { name, value } = event.target;
