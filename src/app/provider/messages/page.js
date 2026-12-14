@@ -1,8 +1,17 @@
-export default function ProviderMessagesPage() {
+import MessagingWorkspace from "@/components/messaging/MessagingWorkspace";
+
+export default async function ProviderMessagesPage({ searchParams }) {
+  const params = await searchParams;
+  const bookingId = Array.isArray(params?.bookingId) ? params.bookingId[0] : params?.bookingId;
+  const participantName = Array.isArray(params?.participantName)
+    ? params.participantName[0]
+    : params?.participantName;
+
   return (
-    <div>
-      <h1 className="portal-title">Customer Inquiries & Messages</h1>
-      <p className="portal-subtitle">Booking-related coordination and messaging (SRS §15)</p>
-    </div>
+    <MessagingWorkspace
+      counterpartLabel="Customer"
+      initialBookingId={bookingId || ""}
+      initialParticipantName={participantName || ""}
+    />
   );
 }

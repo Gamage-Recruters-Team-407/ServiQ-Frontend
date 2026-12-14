@@ -1,273 +1,141 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Bell, User } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useNotifications } from "@/context/NotificationContext";
+import { useOptionalNotifications } from "@/context/NotificationContext";
 import { USER_ROLES } from "@/utils/constants";
+import LogoutButton from "@/components/auth/LogoutButton";
 
-export default function Navbar() {
+export default function Navbar({ variant = "admin" }) {
   const pathname = usePathname();
-  const { user, role, switchRole, logout } = useAuth();
-  const { unreadCount, setIsOpen } = useNotifications();
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const { user, role } = useAuth();
+  const notifications = useOptionalNotifications();
+  const unreadCount = notifications?.unreadCount || 0;
+  const setIsOpen = notifications?.setIsOpen;
 
   const getDashboardLink = () => {
-    if (role === USER_ROLES.ADMIN) return "/admin/dashboard";
-    if (role === USER_ROLES.PROVIDER) return "/provider/dashboard";
-    return "/customer/dashboard";
+    const activeRole = role || user?.role;
+    if (activeRole === USER_ROLES.ADMIN) return "/admin/analytics";
+    if (activeRole === USER_ROLES.PROVIDER) return "/provider/dashboard";
+    if (activeRole === USER_ROLES.CUSTOMER) return "/customer/dashboard";
+    return "/";
   };
 
+  const getBreadcrumb = () => {
+    const segments = pathname.split("/").filter(Boolean);
+    const formatWord = (str) =>
+      str.replace(/-/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+
+    if (variant === "admin" || segments[0] === "admin") {
+      return {
+        section: "Administration",
+        sectionHref: "/admin/analytics",
+        page:
+          segments[1] === "analytics"
+            ? "Analytics & Reports"
+            : segments[1] === "dashboard"
+              ? "Admin Dashboard"
+              : segments[1]
+                ? formatWord(segments[1])
+                : "Admin Dashboard",
+        initials: "AD",
+      };
+    }
+
+    if (variant === "provider" || segments[0] === "provider") {
+      const page = segments[1] === "progress" && segments[2] === "update"
+        ? "Update Status"
+        : segments[1] ? formatWord(segments[1]) : "Dashboard";
+      return {
+        section: "Provider Portal",
+        sectionHref: "/provider/dashboard",
+        page,
+        initials: "PR",
+      };
+    }
+
+    if (variant === "customer" || segments[0] === "customer") {
+      const page = segments[1] === "bookings" && segments[2]
+        ? segments[3] === "track"
+          ? "Track Service"
+          : segments[3] === "completion" && segments[4] === "confirm"
+            ? "Confirm Completion"
+            : segments[3] === "completion"
+              ? "Service Completion Details"
+              : "Booking Details"
+        : segments[1] ? formatWord(segments[1]) : "Dashboard";
+      return {
+        section: "Customer Portal",
+        sectionHref: "/customer/dashboard",
+        page,
+        initials: "CU",
+      };
+    }
+
+    return {
+      section: "ServiQ",
+      sectionHref: "/",
+      page: segments.length
+        ? formatWord(segments[segments.length - 1])
+        : "Home",
+      initials: "SQ",
+    };
+  };
+
+  const info = getBreadcrumb();
+
   return (
-    <header
-      style={{
-        position: "sticky",
-        top: 0,
-        zIndex: 100,
-        backgroundColor: "rgba(9, 13, 22, 0.85)",
-        backdropFilter: "blur(12px)",
-        borderBottom: "1px solid var(--border-subtle)",
-        height: "72px"
-      }}
-    >
-      <div
-        className="container"
-        style={{
-          height: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between"
-        }}
-      >
-        {/* Brand Logo */}
-        <Link href="/" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <div
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: "10px",
-              background: "var(--brand-gradient)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#fff",
-              fontWeight: 800,
-              fontSize: "1.2rem",
-              boxShadow: "var(--brand-glow)"
-            }}
-          >
-            S
-          </div>
-          <div>
-            <span
-              style={{
-                fontFamily: "var(--font-heading)",
-                fontSize: "1.35rem",
-                fontWeight: 800,
-                letterSpacing: "-0.02em",
-                background: "linear-gradient(to right, #fff, #94a3b8)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent"
-              }}
-            >
-              Servi<span style={{ color: "var(--brand-primary)", WebkitTextFillColor: "initial" }}>Q</span>
-            </span>
-            <span
-              style={{
-                display: "block",
-                fontSize: "0.65rem",
-                color: "var(--accent-cyan)",
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                fontWeight: 600,
-                marginTop: "-4px"
-              }}
-            >
-              AI Marketplace
-            </span>
-          </div>
-        </Link>
-
-        {/* Navigation Links */}
-        <nav style={{ display: "flex", alignItems: "center", gap: "1.5rem" }}>
+    <>
+      <div className="h-16 shrink-0" aria-hidden="true" />
+      <header className="fixed top-0 left-0 lg:left-72 right-0 z-30 h-16 bg-[#FFFFFF] border-b border-[#E2E8F0] px-5 sm:px-8 flex items-center justify-between">
+        <div className="flex items-center gap-2 min-w-0">
           <Link
-            href="/services"
-            style={{
-              fontSize: "0.95rem",
-              fontWeight: 500,
-              color: pathname.startsWith("/services") ? "#fff" : "var(--text-secondary)",
-              transition: "color var(--transition-fast)"
-            }}
+            href={info.sectionHref}
+            className="text-xs sm:text-sm font-medium text-[#64748B] hover:text-[#F97316] transition-colors truncate"
           >
-            Services
+            {info.section}
           </Link>
-          <Link
-            href="/services/compare"
-            style={{
-              fontSize: "0.95rem",
-              fontWeight: 500,
-              color: pathname.startsWith("/services/compare") ? "#fff" : "var(--text-secondary)",
-              transition: "color var(--transition-fast)"
-            }}
-          >
-            Compare Providers
-          </Link>
-          <Link
-            href={getDashboardLink()}
-            style={{
-              fontSize: "0.95rem",
-              fontWeight: 500,
-              color: pathname.includes("/dashboard") ? "#fff" : "var(--text-secondary)",
-              transition: "color var(--transition-fast)"
-            }}
-          >
-            Dashboard
-          </Link>
-        </nav>
+          <span className="text-xs sm:text-sm text-[#64748B]">/</span>
+          <span className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
+            {info.page}
+          </span>
+        </div>
 
-        {/* Right Actions */}
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-          {/* Role Switcher Pill */}
-          <div style={{ position: "relative" }}>
-            <button
-              onClick={() => setRoleMenuOpen(!roleMenuOpen)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.5rem",
-                padding: "0.4rem 0.8rem",
-                borderRadius: "var(--radius-full)",
-                background: "rgba(255, 255, 255, 0.05)",
-                border: "1px solid var(--border-subtle)",
-                fontSize: "0.8rem",
-                color: "var(--text-secondary)"
-              }}
-            >
-              <span style={{ color: "var(--text-muted)" }}>View as:</span>
-              <strong style={{ color: "var(--brand-primary)" }}>{role}</strong>
-              <span>▾</span>
-            </button>
-
-            {roleMenuOpen && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 8px)",
-                  right: 0,
-                  width: 190,
-                  background: "var(--bg-secondary)",
-                  border: "1px solid var(--border-light)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "0.5rem",
-                  boxShadow: "var(--shadow-lg)",
-                  zIndex: 200
-                }}
-              >
-                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", padding: "0.25rem 0.5rem" }}>
-                  Switch Test Role:
-                </div>
-                {Object.values(USER_ROLES).map((r) => (
-                  <button
-                    key={r}
-                    onClick={() => {
-                      switchRole(r);
-                      setRoleMenuOpen(false);
-                    }}
-                    style={{
-                      width: "100%",
-                      textAlign: "left",
-                      padding: "0.5rem 0.75rem",
-                      borderRadius: "var(--radius-sm)",
-                      fontSize: "0.85rem",
-                      color: role === r ? "var(--brand-primary)" : "var(--text-primary)",
-                      background: role === r ? "rgba(99, 102, 241, 0.1)" : "transparent",
-                      fontWeight: role === r ? 600 : 400
-                    }}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Notifications Trigger */}
+        <div className="flex items-center gap-3 shrink-0">
           <button
-            onClick={() => setIsOpen(true)}
-            style={{
-              position: "relative",
-              padding: "0.5rem",
-              borderRadius: "50%",
-              background: "rgba(255, 255, 255, 0.04)",
-              color: "var(--text-secondary)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center"
-            }}
+            type="button"
             aria-label="Notifications"
+            onClick={() => setIsOpen?.((prev) => !prev)}
+            className="relative w-9 h-9 rounded-xl bg-[#FFFFFF] hover:bg-[#FFF7ED] border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:text-[#F97316] transition-colors cursor-pointer"
           >
-            🔔
-            {unreadCount > 0 && (
-              <span
-                style={{
-                  position: "absolute",
-                  top: -2,
-                  right: -2,
-                  width: 18,
-                  height: 18,
-                  borderRadius: "50%",
-                  background: "var(--accent-rose)",
-                  color: "#fff",
-                  fontSize: "0.7rem",
-                  fontWeight: 700,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}
-              >
-                {unreadCount}
-              </span>
+            <Bell className="w-4 h-4 stroke-[2]" />
+            {(unreadCount ?? 0) > 0 && (
+              <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#F97316]" />
             )}
           </button>
 
           {/* Auth State */}
           {user ? (
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <div className="flex items-center gap-3">
               <Link
                 href={getDashboardLink()}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                  padding: "0.4rem 0.8rem",
-                  borderRadius: "var(--radius-md)",
-                  background: "var(--bg-tertiary)",
-                  fontSize: "0.85rem",
-                  color: "#fff"
-                }}
+                aria-label="Profile"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FFF7ED] hover:bg-[#FFEDD5] border border-[#E2E8F0] text-xs sm:text-sm font-semibold text-[#0F172A] transition-colors"
               >
-                <div
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    background: "var(--brand-primary)",
-                    color: "#fff",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "0.75rem",
-                    fontWeight: 700
-                  }}
-                >
-                  {user.first_name?.[0] || "U"}
-                </div>
-                <span>{user.first_name}</span>
+                <span className="w-6 h-6 rounded-full bg-[#F97316] text-[#FFFFFF] flex items-center justify-center shrink-0">
+                  <User className="w-3.5 h-3.5 stroke-[2.2]" />
+                </span>
+                <span className="hidden sm:inline">
+                  {user.first_name || info.initials || "User"}
+                </span>
               </Link>
+              <LogoutButton variant="navbar" />
             </div>
           ) : (
-            <div style={{ display: "flex", gap: "0.5rem" }}>
+            <div className="flex items-center gap-2">
               <Link href="/login" className="btn btn-secondary btn-sm">
                 Sign In
               </Link>
@@ -277,7 +145,7 @@ export default function Navbar() {
             </div>
           )}
         </div>
-      </div>
-    </header>
+      </header>
+    </>
   );
 }

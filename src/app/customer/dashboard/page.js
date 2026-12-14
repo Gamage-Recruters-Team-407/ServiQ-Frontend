@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CustomerIcon from "@/components/customer/CustomerIcon";
+import AIRecommendedProviders from "@/components/ai/AIRecommendedProviders";
 
 const stats = [
   { label: "Total bookings", value: "12", note: "+2 this month", icon: "calendar", tone: "orange" },
@@ -50,7 +51,7 @@ export default function CustomerDashboardPage() {
           </p>
         </div>
         <Link
-          href="/services"
+          href="/customer/services"
           className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-hover sm:self-auto"
         >
           <span className="text-lg leading-none">+</span> Book a service
@@ -123,7 +124,7 @@ export default function CustomerDashboardPage() {
             Find trusted local experts, compare reviews, and book with confidence.
           </p>
           <Link
-            href="/services"
+            href="/customer/services"
             className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-hover"
           >
             Explore services <CustomerIcon name="arrow" size={16} />
@@ -140,7 +141,7 @@ export default function CustomerDashboardPage() {
             <h2 className="text-lg font-extrabold text-ink">Popular services</h2>
             <p className="mt-1 text-sm text-slate-500">A few ways we can help around the home</p>
           </div>
-          <Link href="/services" className="shrink-0 text-sm font-bold text-brand hover:text-brand-hover">
+          <Link href="/customer/services" className="shrink-0 text-sm font-bold text-brand hover:text-brand-hover">
             Browse all
           </Link>
         </div>
@@ -148,7 +149,7 @@ export default function CustomerDashboardPage() {
           {services.map((service) => (
             <Link
               key={service.title}
-              href="/services"
+              href="/customer/services"
               className="group flex items-center gap-4 rounded-xl border border-slate-100 p-4 transition hover:border-orange-200 hover:bg-orange-50/40"
             >
               <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl text-2xl font-semibold ${service.color}`}>
@@ -164,6 +165,23 @@ export default function CustomerDashboardPage() {
           ))}
         </div>
       </section>
+
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
+        <div>
+          <h2 className="text-lg font-extrabold text-ink">Transaction History</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Review your card payments, confirmation statuses, and booking receipts.
+          </p>
+        </div>
+        <Link
+          href="/customer/transactions"
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-brand bg-orange-50 px-4 py-2.5 text-sm font-bold text-brand transition hover:bg-brand hover:text-white"
+        >
+          View Transaction History <CustomerIcon name="arrow" size={16} />
+        </Link>
+      </section>
+
+      <AIRecommendedProviders />
     </div>
   );
 }
