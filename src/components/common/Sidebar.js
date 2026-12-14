@@ -72,7 +72,7 @@ const PORTAL_SIDEBAR_DATA = {
       },
       {
         href: "/admin/payouts",
-        label: "Payout Approvals",
+        label: "Payout Management ",
         icon: BadgeDollarSign,
       },
       {
@@ -126,7 +126,11 @@ const PORTAL_SIDEBAR_DATA = {
       { href: "/customer/providerlist", label: "Find Providers", icon: User },
       { href: "/customer/compare", label: "Compare Providers", icon: GitCompareArrows },
       { href: "/customer/bookings", label: "My Bookings", icon: CalendarCheck },
-      { href: "/customer/transactions", label: "Transaction History", icon: CreditCard },
+      {
+        href: "/customer/transactions",
+        label: "Transaction History",
+        icon: CreditCard,
+      },
       { href: "/customer/messages", label: "Messages", icon: MessageSquare },
       { href: "/customer/reviews", label: "My Reviews", icon: Star },
       { href: "/customer/disputes", label: "Disputes", icon: Scale },
@@ -144,7 +148,7 @@ export default function Sidebar({ variant = "admin" }) {
   const checkActive = (href) => pathname === href || pathname.startsWith(`${href}/`);
 
   const sidebarBody = (
-    <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between min-h-screen">
+    <aside className="w-72 shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between h-screen overflow-y-auto">
       <div className="p-5 flex flex-col gap-5">
         <div className="flex items-center justify-between pb-5 border-b border-[#E2E8F0]">
           <Link href="/" className="flex items-center gap-3 min-w-0">
@@ -237,7 +241,10 @@ export default function Sidebar({ variant = "admin" }) {
         </button>
       </div>
 
-      <div className="hidden lg:flex shrink-0">{sidebarBody}</div>
+      <div className="hidden lg:block w-72 shrink-0" aria-hidden="true" />
+      <div className="hidden lg:block lg:fixed lg:inset-y-0 lg:left-0 lg:z-40">
+        {sidebarBody}
+      </div>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
