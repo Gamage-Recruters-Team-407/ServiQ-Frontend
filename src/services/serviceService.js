@@ -2,12 +2,20 @@ import { apiClient } from "./api";
 
 export const serviceService = {
   // Discovery & Search
-  getCategories: () => apiClient("/categories"),
+  getCategories: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/categories${query ? `?${query}` : ""}`);
+  },
   getServices: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return apiClient(`/services${query ? `?${query}` : ""}`);
   },
   getServiceById: (id) => apiClient(`/services/${id}`),
+  discoverProviders: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiClient(`/providers/discover${query ? `?${query}` : ""}`);
+  },
+  getPublicProviders: () => apiClient("/publicproviders"),
   
   // Provider Comparison
   compareProviders: (providerIds = []) => {
