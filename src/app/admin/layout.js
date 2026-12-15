@@ -15,7 +15,7 @@ export default function AdminLayout({ children }) {
           <Sidebar variant="admin" />
           <div className="flex-1 min-w-0 flex flex-col">
             <Navbar variant="admin" />
-            <main className="flex-1 p-5 sm:p-8">{children}</main>
+            <main className="flex-1 p-5 pb-20 sm:p-8 sm:pb-24">{children}</main>
             <Footer />
           </div>
         </div>
