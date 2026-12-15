@@ -101,7 +101,7 @@ export default function AdminBookingDetailsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4">
         {backLink}
         <StateMessage type="loading" title="Loading booking..." />
       </div>
@@ -110,7 +110,7 @@ export default function AdminBookingDetailsPage() {
 
   if (notFound) {
     return (
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4">
         {backLink}
         <StateMessage type="empty" title="Booking not found" message="This booking does not exist." />
       </div>
@@ -119,7 +119,7 @@ export default function AdminBookingDetailsPage() {
 
   if (error || !booking) {
     return (
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4">
         {backLink}
         <StateMessage type="error" message={error || "This booking could not be found."} onRetry={loadBooking} />
       </div>
@@ -130,7 +130,7 @@ export default function AdminBookingDetailsPage() {
   const reasonTitle = booking.cancellation_reason ? "Cancellation reason (customer)" : "Rejection reason (provider)";
 
   return (
-    <div className="pb-16">
+    <div>
       {backLink}
 
       {/* Header */}
