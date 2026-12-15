@@ -132,7 +132,7 @@ export default function ProviderServicesPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-14">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -140,9 +140,6 @@ export default function ProviderServicesPage() {
             Provider Portal &rsaquo; Service Offerings
           </p>
           <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">My Services</h1>
-          <p className="mt-1 text-sm text-[#64748B]">
-            Manage the services you offer, pricing models, coverage areas, and availability status (SRS §9.7, §12.2–12.3).
-          </p>
         </div>
 
         <Link

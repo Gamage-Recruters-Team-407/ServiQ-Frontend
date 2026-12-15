@@ -45,56 +45,56 @@ export default function EditProviderServicePage() {
   const isArchived = service?.status === SERVICE_STATUSES.ARCHIVED;
 
   return (
-    <div className="max-w-4xl space-y-5">
-      <div>
-        <p className="text-xs font-medium text-[#64748B]">
-          <Link href="/provider/services" className="hover:text-[#EA580C] hover:underline">
-            My Services
-          </Link>{" "}
-          &rsaquo; Edit Service
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">Edit Provider Service</h1>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]"
-        >
-          {error}
-        </div>
-      )}
-
-      {loading && <p className="text-sm text-[#64748B]">Loading service...</p>}
-
-      {!loading && isArchived && (
-        <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-5 text-sm text-[#991B1B] space-y-2">
-          <p className="font-semibold">This service is Archived and cannot be edited.</p>
-          <p className="text-xs">
-            Contact a platform administrator if you need this service restored.
+      <div className="w-full space-y-5 pb-14">
+        <div>
+          <p className="text-xs font-medium text-[#64748B]">
+            <Link href="/provider/services" className="hover:text-[#EA580C] hover:underline">
+              My Services
+            </Link>{" "}
+            &rsaquo; Edit Service
           </p>
-          <Link
-            href="/provider/services"
-            className="inline-block pt-1 text-xs font-semibold underline"
-          >
-            &larr; Back to My Services
-          </Link>
+          <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">Edit Provider Service</h1>
         </div>
-      )}
 
-      {!loading && service && !isArchived && (
-        <ServiceForm
-          mode="provider"
-          initialData={service}
-          providerEligible={eligible}
-          submitLabel="Save Changes"
-          onCancel={() => router.push("/provider/services")}
-          onSubmit={async (payload) => {
-            await serviceService.updateService(serviceId, payload);
-            router.push("/provider/services");
-          }}
-        />
-      )}
-    </div>
-  );
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]"
+          >
+            {error}
+          </div>
+        )}
+
+        {loading && <p className="text-sm text-[#64748B]">Loading service...</p>}
+
+        {!loading && isArchived && (
+          <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-5 text-sm text-[#991B1B] space-y-2">
+            <p className="font-semibold">This service is Archived and cannot be edited.</p>
+            <p className="text-xs">
+              Contact a platform administrator if you need this service restored.
+            </p>
+            <Link
+              href="/provider/services"
+              className="inline-block pt-1 text-xs font-semibold underline"
+            >
+              &larr; Back to My Services
+            </Link>
+          </div>
+        )}
+
+        {!loading && service && !isArchived && (
+          <ServiceForm
+            mode="provider"
+            initialData={service}
+            providerEligible={eligible}
+            submitLabel="Save Changes"
+            onCancel={() => router.push("/provider/services")}
+            onSubmit={async (payload) => {
+              await serviceService.updateService(serviceId, payload);
+              router.push("/provider/services");
+            }}
+          />
+        )}
+      </div>
+      );
 }

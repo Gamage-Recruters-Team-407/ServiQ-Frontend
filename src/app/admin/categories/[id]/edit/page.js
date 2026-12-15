@@ -35,39 +35,39 @@ export default function EditAdminCategoryPage() {
   }, [categoryId]);
 
   return (
-    <div className="max-w-3xl space-y-5">
-      <div>
-        <p className="text-xs font-medium text-[#64748B]">
-          <Link href="/admin/categories" className="hover:text-[#EA580C] hover:underline">
-            Service Category Management
-          </Link>{" "}
-          &rsaquo; Edit Category
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">Edit Service Category</h1>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]"
-        >
-          {error}
+      <div className="w-full space-y-5 pb-14">
+        <div>
+          <p className="text-xs font-medium text-[#64748B]">
+            <Link href="/admin/categories" className="hover:text-[#EA580C] hover:underline">
+              Service Category Management
+            </Link>{" "}
+            &rsaquo; Edit Category
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">Edit Service Category</h1>
         </div>
-      )}
 
-      {loading && <p className="text-sm text-[#64748B]">Loading category...</p>}
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]"
+          >
+            {error}
+          </div>
+        )}
 
-      {!loading && category && (
-        <CategoryForm
-          initialData={category}
-          submitLabel="Save Changes"
-          onCancel={() => router.push("/admin/categories")}
-          onSubmit={async (payload) => {
-            await serviceService.updateCategory(categoryId, payload);
-            router.push("/admin/categories");
-          }}
-        />
-      )}
-    </div>
-  );
+        {loading && <p className="text-sm text-[#64748B]">Loading category...</p>}
+
+        {!loading && category && (
+          <CategoryForm
+            initialData={category}
+            submitLabel="Save Changes"
+            onCancel={() => router.push("/admin/categories")}
+            onSubmit={async (payload) => {
+              await serviceService.updateCategory(categoryId, payload);
+              router.push("/admin/categories");
+            }}
+          />
+        )}
+      </div>
+      );
 }
