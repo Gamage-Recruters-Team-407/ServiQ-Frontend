@@ -16,7 +16,7 @@ export default function EditProviderProfilePage() {
   }, []);
 
   return (
-      <div className="w-full">
+          <div className="w-full pb-10">
       <h1 className="text-2xl font-bold text-[#0F172A]">Edit Profile</h1>
       <p className="mb-6 text-sm text-[#64748B]">
         <Link href="/provider/profile" className="hover:underline">Profile</Link> &rsaquo; Edit Profile

@@ -4,143 +4,19 @@ import React, { useEffect, useMemo, useState } from "react";
 import { payoutService } from "@/services/payoutService";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 
-const DEFAULT_ACTIVITY_BARS = [
-  { monthLabel: "May", yearLabel: "", successful: 7200, processing: 0 },
-  { monthLabel: "Jun", yearLabel: "", successful: 8400, processing: 0 },
-  { monthLabel: "Jul", yearLabel: "", successful: 10200, processing: 0 },
-  { monthLabel: "Aug", yearLabel: "", successful: 12100, processing: 0 },
-  { monthLabel: "Sep", yearLabel: "", successful: 15400, processing: 0 },
-  { monthLabel: "Oct", yearLabel: "2026", successful: 22000, processing: 12500 }
-];
+const EMPTY_SUMMARY = {
+  availableForPayout: 0,
+  processingPayouts: 0,
+  successfullyPaid: 0,
+  totalRecordedEarnings: 0,
+  awaitingEligibility: 0,
+  currency: "LKR"
+};
 
-const MOCK_PAYOUT_ITEMS = [
-  {
-    _id: "mock-1",
-    payout_reference: "PAY-2026-0101",
-    provider_name: "Nimal Perera",
-    created_at: "2026-10-10T10:00:00.000Z",
-    initiated_at: "2026-10-12T11:30:00.000Z",
-    completed_at: "2026-10-14T15:00:00.000Z",
-    payout_amount: 24000,
-    currency: "LKR",
-    payout_method: "Configured Payout Method",
-    destination_ref: "Bank Account •••• 4821",
-    external_txn_ref: "EXT-****-7821",
-    approval_ref: "APR-2026-0101",
-    payout_status: "Successful",
-    relatedEarnings: [
-      { earningsRef: "EAR-2026-0341", bookingRef: "BKG-2026-0780", earnings_amount: 14000, currency: "LKR" },
-      { earningsRef: "EAR-2026-0342", bookingRef: "BKG-2026-0788", earnings_amount: 10000, currency: "LKR" }
-    ],
-    timeline: [
-      {
-        step: "Payout Record Created",
-        description: "Your payout record was created.",
-        timestamp: "2026-10-10T10:00:00.000Z",
-        completed: true,
-        color: "#F97316"
-      },
-      {
-        step: "Eligibility Validated",
-        description: "Eligible earnings and payout conditions were validated.",
-        timestamp: "2026-10-11T09:00:00.000Z",
-        completed: true,
-        color: "#F97316"
-      },
-      {
-        step: "Approval Recorded",
-        description: "Required approval was recorded for this sample transaction.",
-        timestamp: "2026-10-12T10:00:00.000Z",
-        completed: true,
-        color: "#F97316"
-      },
-      {
-        step: "Processing Started",
-        description: "Initiated through the configured payout method.",
-        timestamp: "2026-10-12T11:30:00.000Z",
-        completed: true,
-        color: "#F97316"
-      },
-      {
-        step: "Payout Successful",
-        description: "The transaction's successful result was verified.",
-        timestamp: "2026-10-14T15:00:00.000Z",
-        completed: true,
-        color: "#16A34A"
-      }
-    ]
-  },
-  {
-    _id: "mock-2",
-    payout_reference: "PO-2026-0103",
-    provider_name: "Nimal Perera",
-    created_at: "2026-10-16T09:00:00.000Z",
-    initiated_at: "2026-10-16T10:15:00.000Z",
-    payout_amount: 12500,
-    currency: "LKR",
-    payout_method: "Bank Transfer",
-    destination_ref: "Bank Account •••• 4821",
-    external_txn_ref: "EXT-****-7820",
-    approval_ref: "APR-2026-0103",
-    payout_status: "Processing",
-    relatedEarnings: [
-      { earningsRef: "EAR-2026-0345", bookingRef: "BKG-2026-0790", earnings_amount: 12500, currency: "LKR" }
-    ]
-  },
-  {
-    _id: "mock-3",
-    payout_reference: "PO-2026-0102",
-    provider_name: "Nimal Perera",
-    created_at: "2026-10-12T11:00:00.000Z",
-    completed_at: "2026-10-13T14:00:00.000Z",
-    payout_amount: 9000,
-    currency: "LKR",
-    payout_method: "Bank Transfer",
-    destination_ref: "Bank Account •••• 4821",
-    external_txn_ref: "EXT-****-7819",
-    approval_ref: "APR-2026-0102",
-    payout_status: "Pending",
-    relatedEarnings: [
-      { earningsRef: "EAR-2026-0335", bookingRef: "BKG-2026-0771", earnings_amount: 9000, currency: "LKR" }
-    ]
-  },
-  {
-    _id: "mock-4",
-    payout_reference: "PO-2026-0101",
-    provider_name: "Nimal Perera",
-    created_at: "2026-10-08T08:45:00.000Z",
-    payout_amount: 7500,
-    currency: "LKR",
-    payout_method: "Bank Transfer",
-    destination_ref: "Bank Account •••• 4821",
-    external_txn_ref: "EXT-****-7815",
-    payout_status: "Requires Review",
-    relatedEarnings: [
-      { earningsRef: "EAR-2026-0328", bookingRef: "BKG-2026-0762", earnings_amount: 7500, currency: "LKR" }
-    ]
-  },
-  {
-    _id: "mock-5",
-    payout_reference: "PO-2026-0098",
-    provider_name: "Nimal Perera",
-    created_at: "2026-09-27T15:20:00.000Z",
-    completed_at: "2026-09-28T11:40:00.000Z",
-    payout_amount: 11000,
-    currency: "LKR",
-    payout_method: "Bank Transfer",
-    destination_ref: "Bank Account •••• 4821",
-    external_txn_ref: "EXT-****-7810",
-    payout_status: "Failed",
-    relatedEarnings: [
-      { earningsRef: "EAR-2026-0320", bookingRef: "BKG-2026-0750", earnings_amount: 11000, currency: "LKR" }
-    ]
-  }
-];
-
-const MOCK_HISTORY_SUMMARY = {
-  totalSuccessful: 74000,
-  currentlyProcessing: 12500,
-  unresolvedCount: 2
+const EMPTY_HISTORY_SUMMARY = {
+  totalSuccessful: 0,
+  currentlyProcessing: 0,
+  unresolvedCount: 0
 };
 
 const normalizeHistoryPayload = (raw) => {
@@ -154,8 +30,11 @@ const normalizeHistoryPayload = (raw) => {
     : [];
 
   return {
-    items: list.length > 0 ? list : MOCK_PAYOUT_ITEMS,
-    summary: payload.summary || MOCK_HISTORY_SUMMARY
+    items: list,
+    summary: {
+      ...EMPTY_HISTORY_SUMMARY,
+      ...(payload.summary || {})
+    }
   };
 };
 
@@ -732,7 +611,7 @@ function ExclamationCircleIcon({ color = "#DC2626", size = 14 }) {
 
 function formatAmountInput(val) {
   const num = Number(String(val).replace(/,/g, ""));
-  if (Number.isNaN(num)) return String(val);
+  if (Number.isNaN(num)) return "";
   return num.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
@@ -745,10 +624,10 @@ export default function ProviderPayoutsPage() {
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState(null);
 
-  const [payoutAmount, setPayoutAmount] = useState("48,500.00");
+  const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutMethod, setPayoutMethod] = useState("Configured payout method");
-  const [destinationRef, setDestinationRef] = useState("Bank Account •••• 4821");
-  const [destinationLabel, setDestinationLabel] = useState("Masked account reference");
+  const [destinationRef, setDestinationRef] = useState("");
+  const [destinationLabel, setDestinationLabel] = useState("");
   const [feeNote, setFeeNote] = useState("Calculated according to payout policy");
   const [feeAmount, setFeeAmount] = useState(0);
   const [reviewStep, setReviewStep] = useState(false);
@@ -756,9 +635,10 @@ export default function ProviderPayoutsPage() {
   const [submitMessage, setSubmitMessage] = useState(null);
   const [submitError, setSubmitError] = useState(null);
 
+  const [allHistoryItems, setAllHistoryItems] = useState([]);
   const [historyData, setHistoryData] = useState({
-    items: MOCK_PAYOUT_ITEMS,
-    summary: MOCK_HISTORY_SUMMARY
+    items: [],
+    summary: EMPTY_HISTORY_SUMMARY
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Statuses");
@@ -773,17 +653,15 @@ export default function ProviderPayoutsPage() {
   const loadAll = async (selectedMonths = months) => {
     setLoading(true);
     try {
-      const [dash, hist] = await Promise.allSettled([
+      const dashValue =
         typeof payoutService?.getDashboard === "function"
-          ? payoutService.getDashboard(selectedMonths)
-          : Promise.resolve(null),
-        typeof payoutService?.getPayoutHistory === "function" && dashboardData?.providerId
-          ? payoutService.getPayoutHistory(dashboardData.providerId)
-          : Promise.resolve(null)
-      ]);
+          ? await payoutService.getDashboard(selectedMonths).catch(() => null)
+          : null;
 
-      const dashValue = dash.status === "fulfilled" ? dash.value : null;
-      const histValue = hist.status === "fulfilled" ? hist.value : null;
+      const histValue =
+        typeof payoutService?.getPayoutHistory === "function"
+          ? await payoutService.getPayoutHistory(dashValue?.providerId).catch(() => null)
+          : null;
 
       if (dashValue) {
         setDashboardData(dashValue);
@@ -804,7 +682,9 @@ export default function ProviderPayoutsPage() {
         }
       }
 
-      setHistoryData(normalizeHistoryPayload(histValue));
+      const normalized = normalizeHistoryPayload(histValue);
+      setAllHistoryItems(normalized.items);
+      setHistoryData(normalized);
       setCurrentPage(1);
     } finally {
       setLoading(false);
@@ -816,16 +696,28 @@ export default function ProviderPayoutsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [months]);
 
-  const handleApplyHistoryFilters = async () => {
+  const handleApplyHistoryFilters = () => {
     const query = searchQuery.trim().toLowerCase();
-    const filtered = MOCK_PAYOUT_ITEMS.filter((item) => {
+    const now = Date.now();
+    const rangeDays =
+      dateRangeFilter === "30d" ? 30 : dateRangeFilter === "90d" ? 90 : dateRangeFilter === "180d" ? 180 : null;
+
+    const filtered = allHistoryItems.filter((item) => {
       const matchesSearch =
         !query ||
         String(item.payout_reference || "").toLowerCase().includes(query) ||
         String(item.payout_method || "").toLowerCase().includes(query);
       const matchesStatus =
         statusFilter === "All Statuses" || item.payout_status === statusFilter;
-      return matchesSearch && matchesStatus;
+
+      let matchesDate = true;
+      if (rangeDays && item.created_at) {
+        const createdTime = new Date(item.created_at).getTime();
+        const diffDays = (now - createdTime) / (1000 * 60 * 60 * 24);
+        matchesDate = diffDays <= rangeDays;
+      }
+
+      return matchesSearch && matchesStatus && matchesDate;
     });
 
     const sorted = [...filtered].sort((a, b) => {
@@ -834,10 +726,10 @@ export default function ProviderPayoutsPage() {
       return sortOrder === "oldest" ? tA - tB : tB - tA;
     });
 
-    setHistoryData({
+    setHistoryData((prev) => ({
       items: sorted,
-      summary: MOCK_HISTORY_SUMMARY
-    });
+      summary: prev.summary
+    }));
     setCurrentPage(1);
   };
 
@@ -846,10 +738,10 @@ export default function ProviderPayoutsPage() {
     setStatusFilter("All Statuses");
     setDateRangeFilter("all");
     setSortOrder("newest");
-    setHistoryData({
-      items: MOCK_PAYOUT_ITEMS,
-      summary: MOCK_HISTORY_SUMMARY
-    });
+    setHistoryData((prev) => ({
+      items: allHistoryItems,
+      summary: prev.summary
+    }));
     setCurrentPage(1);
   };
 
@@ -857,24 +749,37 @@ export default function ProviderPayoutsPage() {
     const fallbackRow =
       typeof payoutOrId === "object" && payoutOrId !== null
         ? payoutOrId
-        : (historyData.items || MOCK_PAYOUT_ITEMS).find(
+        : (historyData.items || []).find(
             (item) => item._id === payoutOrId || item.payout_reference === payoutOrId
-          ) || MOCK_PAYOUT_ITEMS[0];
+          ) || null;
 
     setActiveView("details");
-    setSelectedDetail({
-      payout: fallbackRow,
-      relatedEarnings: fallbackRow.relatedEarnings || [],
-      timeline: fallbackRow.timeline || []
-    });
-    setLoadingDetail(false);
+    setLoadingDetail(true);
+
+    try {
+      const detailId = fallbackRow?._id || fallbackRow?.payout_reference || payoutOrId;
+      const apiDetail =
+        typeof payoutService?.getPayoutDetails === "function" && detailId
+          ? await payoutService.getPayoutDetails(detailId).catch(() => null)
+          : null;
+
+      const resolvedPayout = apiDetail?.payout || apiDetail || fallbackRow;
+      setSelectedDetail({
+        payout: resolvedPayout,
+        relatedEarnings: apiDetail?.relatedEarnings || resolvedPayout?.relatedEarnings || [],
+        timeline: apiDetail?.timeline || resolvedPayout?.timeline || []
+      });
+    } finally {
+      setLoadingDetail(false);
+    }
   };
 
-  const availableBalance = dashboardData?.summary?.availableForPayout ?? 48500;
+  const availableBalance = Number(dashboardData?.summary?.availableForPayout ?? 0);
   const cleanedAmountStr = String(payoutAmount ?? "").replace(/,/g, "").trim();
   const numericAmount = Number(cleanedAmountStr);
-  const minAmount = dashboardData?.eligibility?.minPayoutAmount ?? 500;
-  const isEligible = dashboardData?.eligibility?.eligible ?? true;
+  const minAmount = Number(dashboardData?.eligibility?.minPayoutAmount ?? 0);
+  const isEligible = Boolean(dashboardData?.eligibility?.eligible ?? availableBalance > 0);
+  const currencyCode = dashboardData?.summary?.currency || "LKR";
 
   const amountValidationError = useMemo(() => {
     if (!isEligible) {
@@ -886,19 +791,19 @@ export default function ProviderPayoutsPage() {
     if (!cleanedAmountStr || Number.isNaN(numericAmount) || numericAmount <= 0) {
       return "Please enter a valid payout amount.";
     }
-    if (numericAmount < minAmount) {
-      return `Minimum payout amount is LKR ${minAmount.toLocaleString()}.`;
+    if (minAmount > 0 && numericAmount < minAmount) {
+      return `Minimum payout amount is ${formatCurrency(minAmount, currencyCode)}.`;
     }
     if (numericAmount > availableBalance) {
       return "Requested amount exceeds the available eligible balance.";
     }
     return null;
-  }, [isEligible, dashboardData, cleanedAmountStr, numericAmount, minAmount, availableBalance]);
+  }, [isEligible, dashboardData, cleanedAmountStr, numericAmount, minAmount, availableBalance, currencyCode]);
 
   const validRequestedAmount =
     !Number.isNaN(numericAmount) && numericAmount > 0 ? numericAmount : 0;
   const expectedNetTransfer = Math.max(0, validRequestedAmount - (feeAmount || 0));
-  const last4Digits = String(destinationRef || "").slice(-4) || "4821";
+  const last4Digits = destinationRef ? String(destinationRef).slice(-4) : "";
 
   const handleSubmitPayoutRequest = async (e) => {
     e.preventDefault();
@@ -915,90 +820,56 @@ export default function ProviderPayoutsPage() {
       return;
     }
 
+    if (typeof payoutService?.requestPayout !== "function") {
+      setSubmitError("Payout request service is unavailable.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      let createdRef = `PAY-2026-0${Math.floor(105 + Math.random() * 80)}`;
-      if (typeof payoutService?.requestPayout === "function") {
-        try {
-          const created = await payoutService.requestPayout({
-            payout_amount: numericAmount,
-            payout_method: payoutMethod,
-            destination_ref: destinationRef,
-            currency: "LKR"
-          });
-          if (created?.payout_reference) {
-            createdRef = created.payout_reference;
-          }
-        } catch {
-          // Keep smooth local preview confirmation if backend endpoint is not yet running
-        }
-      }
-
-      const newEntry = {
-        _id: `local-${Date.now()}`,
-        payout_reference: createdRef,
-        provider_name: "Nimal Perera",
-        created_at: new Date().toISOString(),
-        initiated_at: new Date().toISOString(),
+      const created = await payoutService.requestPayout({
         payout_amount: numericAmount,
-        currency: "LKR",
-        payout_method: payoutMethod === "Configured payout method" ? "Configured Payout Method" : payoutMethod,
+        payout_method: payoutMethod,
         destination_ref: destinationRef,
-        external_txn_ref: "EXT-****-7890",
-        payout_status: "Processing",
-        relatedEarnings: [
-          {
-            earningsRef: "EAR-2026-0360",
-            bookingRef: "BKG-2026-0801",
-            earnings_amount: numericAmount,
-            currency: "LKR"
-          }
-        ]
-      };
+        currency: currencyCode
+      });
 
-      setHistoryData((prev) => ({
-        items: [newEntry, ...(prev.items || MOCK_PAYOUT_ITEMS)],
-        summary: {
-          ...prev.summary,
-          currentlyProcessing: Number(prev.summary?.currentlyProcessing || 0) + numericAmount
-        }
-      }));
-
+      const createdRef = created?.payout_reference || created?.data?.payout_reference || "";
       setSubmitMessage(
-        `Payout request ${createdRef} submitted (${formatCurrency(numericAmount, "LKR")}).`
+        createdRef
+          ? `Payout request ${createdRef} submitted (${formatCurrency(numericAmount, currencyCode)}).`
+          : `Payout request submitted (${formatCurrency(numericAmount, currencyCode)}).`
       );
       setReviewStep(false);
+      await loadAll(months);
       setActiveView("history");
+    } catch (err) {
+      setSubmitError(err?.message || "Failed to submit payout request.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const summary = dashboardData?.summary || {
-    availableForPayout: 48500,
-    processingPayouts: 12500,
-    successfullyPaid: 74000,
-    totalRecordedEarnings: 135000,
-    awaitingEligibility: 0,
-    currency: "LKR"
+  const summary = {
+    ...EMPTY_SUMMARY,
+    ...(dashboardData?.summary || {})
   };
 
-  const totalOverview = Math.max(summary.totalRecordedEarnings || 1, 1);
+  const totalOverview = Math.max(summary.totalRecordedEarnings || 0, 1);
   const availPct = Math.min(100, Math.round((summary.availableForPayout / totalOverview) * 100));
   const procPct = Math.min(100, Math.round((summary.processingPayouts / totalOverview) * 100));
   const paidPct = Math.min(100, Math.round((summary.successfullyPaid / totalOverview) * 100));
 
-  const activityBars =
-    Array.isArray(dashboardData?.activity) && dashboardData.activity.length > 0
-      ? dashboardData.activity
-      : DEFAULT_ACTIVITY_BARS;
-
-  const maxBarValue = 40000;
+  const activityBars = Array.isArray(dashboardData?.activity) ? dashboardData.activity : [];
+  const maxBarValue = Math.max(
+    40000,
+    ...activityBars.map((b) => Math.max(Number(b.successful || 0), Number(b.processing || 0)))
+  );
 
   const eligibilityChecks = [
     {
       label: "Eligible earnings confirmed",
-      kind: availableBalance >= minAmount ? "check" : "info"
+      kind: availableBalance > 0 && availableBalance >= minAmount ? "check" : "info"
     },
     {
       label: "Payout destination available",
@@ -1014,12 +885,12 @@ export default function ProviderPayoutsPage() {
     }
   ];
 
-  const allHistoryItems = historyData.items || [];
-  const totalHistoryCount = allHistoryItems.length;
+  const displayedHistoryItems = historyData.items || [];
+  const totalHistoryCount = displayedHistoryItems.length;
   const totalPages = Math.max(1, Math.ceil(totalHistoryCount / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const startIndex = (safePage - 1) * pageSize;
-  const paginatedHistoryItems = allHistoryItems.slice(startIndex, startIndex + pageSize);
+  const paginatedHistoryItems = displayedHistoryItems.slice(startIndex, startIndex + pageSize);
   const showingStart = totalHistoryCount === 0 ? 0 : startIndex + 1;
   const showingEnd = Math.min(totalHistoryCount, startIndex + pageSize);
 
@@ -1047,7 +918,7 @@ export default function ProviderPayoutsPage() {
         },
         {
           step: "Approval Recorded",
-          description: "Required approval was recorded for this sample transaction.",
+          description: "Required approval was recorded for this transaction.",
           timestamp: detailPayout.approved_at || detailPayout.created_at,
           completed: Boolean(detailPayout.approval_ref) || detailPayout.payout_status === "Successful",
           color: "#F97316"
@@ -1148,7 +1019,7 @@ export default function ProviderPayoutsPage() {
                 onClick={() => {
                   setReviewStep(false);
                   setSubmitError(null);
-                  setPayoutAmount(formatAmountInput(availableBalance));
+                  setPayoutAmount(availableBalance > 0 ? formatAmountInput(availableBalance) : "");
                   setActiveView("request");
                 }}
                 style={{
@@ -1189,7 +1060,7 @@ export default function ProviderPayoutsPage() {
                 AVAILABLE FOR PAYOUT
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
-                {loading ? "..." : formatCurrency(summary.availableForPayout, "LKR")}
+                {loading ? "..." : formatCurrency(summary.availableForPayout, currencyCode)}
               </div>
               <div style={{ fontSize: "12px", color: "#EA580C", fontWeight: 500 }}>
                 ● {isEligible ? "Eligible earnings" : "Eligibility check required"}
@@ -1208,7 +1079,7 @@ export default function ProviderPayoutsPage() {
                 PROCESSING PAYOUTS
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
-                {loading ? "..." : formatCurrency(summary.processingPayouts, "LKR")}
+                {loading ? "..." : formatCurrency(summary.processingPayouts, currencyCode)}
               </div>
               <div style={{ fontSize: "12px", color: "#D97706", fontWeight: 500 }}>
                 ● Awaiting verified result
@@ -1227,7 +1098,7 @@ export default function ProviderPayoutsPage() {
                 SUCCESSFULLY PAID
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
-                {loading ? "..." : formatCurrency(summary.successfullyPaid, "LKR")}
+                {loading ? "..." : formatCurrency(summary.successfullyPaid, currencyCode)}
               </div>
               <div style={{ fontSize: "12px", color: "#16A34A", fontWeight: 500 }}>
                 ● Verified payouts
@@ -1246,7 +1117,7 @@ export default function ProviderPayoutsPage() {
                 TOTAL RECORDED EARNINGS
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
-                {loading ? "..." : formatCurrency(summary.totalRecordedEarnings, "LKR")}
+                {loading ? "..." : formatCurrency(summary.totalRecordedEarnings, currencyCode)}
               </div>
               <div style={{ fontSize: "12px", color: "#EA580C", fontWeight: 500 }}>
                 ● Cumulative earnings summary
@@ -1332,106 +1203,130 @@ export default function ProviderPayoutsPage() {
                   <span>
                     <strong style={{ color: "#FDBA74" }}>●</strong> Processing
                   </span>
-                  <span style={{ color: "#94A3B8", fontWeight: 600 }}>LKR</span>
+                  <span style={{ color: "#94A3B8", fontWeight: 600 }}>{currencyCode}</span>
                 </div>
 
-                <div style={{ display: "flex", gap: "10px", alignItems: "stretch" }}>
+                {activityBars.length === 0 ? (
                   <div
                     style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                      height: "155px",
-                      fontSize: "10px",
-                      color: "#94A3B8",
-                      paddingBottom: "4px"
-                    }}
-                  >
-                    <span>40k</span>
-                    <span>30k</span>
-                    <span>20k</span>
-                    <span>10k</span>
-                    <span>0</span>
-                  </div>
-
-                  <div
-                    style={{
-                      flex: 1,
-                      display: "flex",
-                      alignItems: "flex-end",
-                      gap: "14px",
                       height: "160px",
-                      paddingTop: "10px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "12px",
+                      color: "#94A3B8",
                       borderBottom: "1px solid #E2E8F0"
                     }}
                   >
-                    {activityBars.map((item, idx) => {
-                      const sHeight = Math.max(8, Math.round(((item.successful || 0) / maxBarValue) * 140));
-                      const pHeight = item.processing
-                        ? Math.max(8, Math.round(((item.processing || 0) / maxBarValue) * 140))
-                        : 0;
-                      const label =
-                        item.monthLabel ||
-                        new Date(item.year || 2026, (item.month || idx + 1) - 1, 1).toLocaleString("en-US", {
-                          month: "short"
-                        });
+                    {loading ? "Loading activity..." : "No payout activity recorded for this period."}
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ display: "flex", gap: "10px", alignItems: "stretch" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          height: "155px",
+                          fontSize: "10px",
+                          color: "#94A3B8",
+                          paddingBottom: "4px"
+                        }}
+                      >
+                        <span>{Math.round(maxBarValue / 1000)}k</span>
+                        <span>{Math.round((maxBarValue * 0.75) / 1000)}k</span>
+                        <span>{Math.round((maxBarValue * 0.5) / 1000)}k</span>
+                        <span>{Math.round((maxBarValue * 0.25) / 1000)}k</span>
+                        <span>0</span>
+                      </div>
 
-                      return (
-                        <div
-                          key={`${label}-${idx}`}
-                          style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center" }}
-                        >
-                          <div style={{ display: "flex", alignItems: "flex-end", gap: "4px", height: "142px" }}>
+                      <div
+                        style={{
+                          flex: 1,
+                          display: "flex",
+                          alignItems: "flex-end",
+                          gap: "14px",
+                          height: "160px",
+                          paddingTop: "10px",
+                          borderBottom: "1px solid #E2E8F0"
+                        }}
+                      >
+                        {activityBars.map((item, idx) => {
+                          const sHeight = item.successful
+                            ? Math.max(4, Math.round(((item.successful || 0) / maxBarValue) * 140))
+                            : 0;
+                          const pHeight = item.processing
+                            ? Math.max(4, Math.round(((item.processing || 0) / maxBarValue) * 140))
+                            : 0;
+                          const label =
+                            item.monthLabel ||
+                            new Date(item.year || new Date().getFullYear(), (item.month || idx + 1) - 1, 1).toLocaleString(
+                              "en-US",
+                              { month: "short" }
+                            );
+
+                          return (
                             <div
-                              title={`Successful: ${formatCurrency(item.successful || 0, "LKR")}`}
-                              style={{
-                                width: "22px",
-                                height: `${sHeight}px`,
-                                backgroundColor: "#F97316",
-                                borderRadius: "4px 4px 0 0"
-                              }}
-                            />
-                            {pHeight > 0 && (
-                              <div
-                                title={`Processing: ${formatCurrency(item.processing || 0, "LKR")}`}
-                                style={{
-                                  width: "16px",
-                                  height: `${pHeight}px`,
-                                  backgroundColor: "#FDBA74",
-                                  borderRadius: "4px 4px 0 0"
-                                }}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                              key={`${label}-${idx}`}
+                              style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center" }}
+                            >
+                              <div style={{ display: "flex", alignItems: "flex-end", gap: "4px", height: "142px" }}>
+                                {sHeight > 0 && (
+                                  <div
+                                    title={`Successful: ${formatCurrency(item.successful || 0, currencyCode)}`}
+                                    style={{
+                                      width: "22px",
+                                      height: `${sHeight}px`,
+                                      backgroundColor: "#F97316",
+                                      borderRadius: "4px 4px 0 0"
+                                    }}
+                                  />
+                                )}
+                                {pHeight > 0 && (
+                                  <div
+                                    title={`Processing: ${formatCurrency(item.processing || 0, currencyCode)}`}
+                                    style={{
+                                      width: "16px",
+                                      height: `${pHeight}px`,
+                                      backgroundColor: "#FDBA74",
+                                      borderRadius: "4px 4px 0 0"
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-                <div style={{ display: "flex", gap: "10px", marginTop: "6px" }}>
-                  <div style={{ width: "22px" }} />
-                  <div style={{ flex: 1, display: "flex", gap: "14px" }}>
-                    {activityBars.map((item, idx) => {
-                      const label =
-                        item.monthLabel ||
-                        new Date(item.year || 2026, (item.month || idx + 1) - 1, 1).toLocaleString("en-US", {
-                          month: "short"
-                        });
-                      return (
-                        <div
-                          key={`${label}-lbl-${idx}`}
-                          style={{ flex: 1, textAlign: "center", fontSize: "11px", color: "#64748B", lineHeight: 1.25 }}
-                        >
-                          <div>{label}</div>
-                          {item.yearLabel && (
-                            <div style={{ fontSize: "10px", color: "#94A3B8" }}>{item.yearLabel}</div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                    <div style={{ display: "flex", gap: "10px", marginTop: "6px" }}>
+                      <div style={{ width: "22px" }} />
+                      <div style={{ flex: 1, display: "flex", gap: "14px" }}>
+                        {activityBars.map((item, idx) => {
+                          const label =
+                            item.monthLabel ||
+                            new Date(item.year || new Date().getFullYear(), (item.month || idx + 1) - 1, 1).toLocaleString(
+                              "en-US",
+                              { month: "short" }
+                            );
+                          return (
+                            <div
+                              key={`${label}-lbl-${idx}`}
+                              style={{ flex: 1, textAlign: "center", fontSize: "11px", color: "#64748B", lineHeight: 1.25 }}
+                            >
+                              <div>{label}</div>
+                              {item.yearLabel && (
+                                <div style={{ fontSize: "10px", color: "#94A3B8" }}>{item.yearLabel}</div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div
@@ -1452,7 +1347,7 @@ export default function ProviderPayoutsPage() {
                   </p>
 
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
-                    <span>{formatCurrency(summary.totalRecordedEarnings, "LKR")} total</span>
+                    <span>{formatCurrency(summary.totalRecordedEarnings, currencyCode)} total</span>
                     <span style={{ color: "#16A34A" }}>100%</span>
                   </div>
 
@@ -1476,25 +1371,25 @@ export default function ProviderPayoutsPage() {
                       <span style={{ color: "#64748B" }}>
                         <strong style={{ color: "#F97316" }}>●</strong> Available for payout
                       </span>
-                      <strong>{formatCurrency(summary.availableForPayout, "LKR")}</strong>
+                      <strong>{formatCurrency(summary.availableForPayout, currencyCode)}</strong>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
                       <span style={{ color: "#64748B" }}>
                         <strong style={{ color: "#D97706" }}>●</strong> Currently processing
                       </span>
-                      <strong>{formatCurrency(summary.processingPayouts, "LKR")}</strong>
+                      <strong>{formatCurrency(summary.processingPayouts, currencyCode)}</strong>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
                       <span style={{ color: "#64748B" }}>
                         <strong style={{ color: "#16A34A" }}>●</strong> Successfully paid
                       </span>
-                      <strong>{formatCurrency(summary.successfullyPaid, "LKR")}</strong>
+                      <strong>{formatCurrency(summary.successfullyPaid, currencyCode)}</strong>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
                       <span style={{ color: "#64748B" }}>
                         <strong style={{ color: "#64748B" }}>●</strong> Awaiting eligibility
                       </span>
-                      <strong>{formatCurrency(summary.awaitingEligibility || 0, "LKR")}</strong>
+                      <strong>{formatCurrency(summary.awaitingEligibility || 0, currencyCode)}</strong>
                     </div>
                   </div>
                 </div>
@@ -1517,7 +1412,6 @@ export default function ProviderPayoutsPage() {
                   <SmallInfoOutlineIcon color="#EA580C" size={18} />
                   <div>
                     <div>Availability follows approved eligibility rules.</div>
-                    <div>Amounts shown are sample data.</div>
                   </div>
                 </div>
               </div>
@@ -1569,39 +1463,47 @@ export default function ProviderPayoutsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(historyData.items || []).slice(0, 4).map((row) => (
-                    <tr key={row._id || row.payout_reference} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                      <td style={{ padding: "12px 8px", fontWeight: 700, color: "#0F172A" }}>{row.payout_reference}</td>
-                      <td style={{ padding: "12px 8px", color: "#64748B" }}>{formatDate(row.created_at)}</td>
-                      <td style={{ padding: "12px 8px", fontWeight: 700, color: "#0F172A" }}>
-                        {formatCurrency(row.payout_amount, row.currency || "LKR")}
-                      </td>
-                      <td style={{ padding: "12px 8px", color: "#64748B" }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                          <MiniBankIcon color="#EA580C" />
-                          <span>{row.payout_method || "Bank Transfer"}</span>
-                        </span>
-                      </td>
-                      <td style={{ padding: "12px 8px" }}>
-                        <StatusPill status={row.payout_status} />
-                      </td>
-                      <td style={{ padding: "12px 8px", textAlign: "right" }}>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetails(row)}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            color: "#EA580C",
-                            fontWeight: 600,
-                            cursor: "pointer"
-                          }}
-                        >
-                          View Details &gt;
-                        </button>
+                  {(historyData.items || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ padding: "20px 8px", textAlign: "center", color: "#94A3B8" }}>
+                        {loading ? "Loading payouts..." : "No payouts found."}
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    (historyData.items || []).slice(0, 4).map((row) => (
+                      <tr key={row._id || row.payout_reference} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                        <td style={{ padding: "12px 8px", fontWeight: 700, color: "#0F172A" }}>{row.payout_reference}</td>
+                        <td style={{ padding: "12px 8px", color: "#64748B" }}>{formatDate(row.created_at)}</td>
+                        <td style={{ padding: "12px 8px", fontWeight: 700, color: "#0F172A" }}>
+                          {formatCurrency(row.payout_amount, row.currency || currencyCode)}
+                        </td>
+                        <td style={{ padding: "12px 8px", color: "#64748B" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                            <MiniBankIcon color="#EA580C" />
+                            <span>{row.payout_method || "—"}</span>
+                          </span>
+                        </td>
+                        <td style={{ padding: "12px 8px" }}>
+                          <StatusPill status={row.payout_status} />
+                        </td>
+                        <td style={{ padding: "12px 8px", textAlign: "right" }}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDetails(row)}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#EA580C",
+                              fontWeight: 600,
+                              cursor: "pointer"
+                            }}
+                          >
+                            View Details &gt;
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1709,7 +1611,7 @@ export default function ProviderPayoutsPage() {
                     AVAILABLE FOR PAYOUT
                   </div>
                   <div style={{ fontSize: "28px", fontWeight: 700, margin: "6px 0", color: "#0F172A" }}>
-                    {formatCurrency(availableBalance, "LKR")}
+                    {formatCurrency(availableBalance, currencyCode)}
                   </div>
                   <div style={{ fontSize: "12px", color: "#16A34A", fontWeight: 600 }}>● Eligible earnings</div>
                 </div>
@@ -1745,9 +1647,6 @@ export default function ProviderPayoutsPage() {
                     >
                       → View Earnings
                     </button>
-                    <span style={{ fontSize: "10px", color: "#94A3B8" }}>
-                      Illustrative balance · Currency and rules are configurable
-                    </span>
                   </div>
 
                   <div
@@ -1822,7 +1721,7 @@ export default function ProviderPayoutsPage() {
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <WalletOutlineIcon color="#64748B" size={14} />
                         <span style={{ fontWeight: 700, fontSize: "14px", color: "#0F172A" }}>
-                          {formatCurrency(availableBalance, "LKR")}
+                          {formatCurrency(availableBalance, currencyCode)}
                         </span>
                       </div>
                       <span title="Read-only balance" style={{ display: "inline-flex", alignItems: "center" }}>
@@ -1857,10 +1756,11 @@ export default function ProviderPayoutsPage() {
                           userSelect: "none"
                         }}
                       >
-                        LKR
+                        {currencyCode}
                       </span>
                       <input
                         type="text"
+                        placeholder="0.00"
                         value={payoutAmount}
                         onChange={(e) => {
                           setPayoutAmount(e.target.value);
@@ -1880,7 +1780,7 @@ export default function ProviderPayoutsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setPayoutAmount(formatAmountInput(availableBalance));
+                          setPayoutAmount(availableBalance > 0 ? formatAmountInput(availableBalance) : "");
                           setReviewStep(false);
                           setSubmitError(null);
                         }}
@@ -1959,11 +1859,13 @@ export default function ProviderPayoutsPage() {
                         </div>
                         <div>
                           <div style={{ fontSize: "14px", fontWeight: 700, color: "#0F172A" }}>
-                            {destinationRef}
+                            {destinationRef || "No destination configured"}
                           </div>
-                          <div style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>
-                            {destinationLabel}
-                          </div>
+                          {destinationLabel && (
+                            <div style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>
+                              {destinationLabel}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <LockOutlineIcon color="#94A3B8" size={13} />
@@ -2032,7 +1934,7 @@ export default function ProviderPayoutsPage() {
                       >
                         <ReceiptOutlineIcon color="#94A3B8" size={13} />
                         <span style={{ fontSize: "12px", color: "#64748B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {feeAmount > 0 ? formatCurrency(feeAmount, "LKR") : feeNote}
+                          {feeAmount > 0 ? formatCurrency(feeAmount, currencyCode) : feeNote}
                         </span>
                       </div>
                     </div>
@@ -2048,7 +1950,7 @@ export default function ProviderPayoutsPage() {
                         marginBottom: "6px"
                       }}
                     >
-                      VALIDATION MESSAGE PREVIEW (INVALID INPUT ONLY)
+                      VALIDATION STATUS
                     </div>
 
                     {amountValidationError || submitError ? (
@@ -2080,8 +1982,8 @@ export default function ProviderPayoutsPage() {
                           fontSize: "12px"
                         }}
                       >
-                        ⓘ Amount is within eligible balance (LKR {minAmount.toLocaleString()} –{" "}
-                        {formatCurrency(availableBalance, "LKR")}).
+                        ⓘ Amount is within eligible balance ({formatCurrency(minAmount, currencyCode)} –{" "}
+                        {formatCurrency(availableBalance, currencyCode)}).
                       </div>
                     )}
 
@@ -2103,8 +2005,9 @@ export default function ProviderPayoutsPage() {
                         marginTop: "14px"
                       }}
                     >
-                      Confirm submission of <strong>{formatCurrency(numericAmount, "LKR")}</strong> via{" "}
-                      <strong>{payoutMethod}</strong> ({destinationRef})?
+                      Confirm submission of <strong>{formatCurrency(numericAmount, currencyCode)}</strong> via{" "}
+                      <strong>{payoutMethod}</strong>
+                      {destinationRef ? <> ({destinationRef})</> : null}?
                     </div>
                   )}
 
@@ -2197,7 +2100,7 @@ export default function ProviderPayoutsPage() {
                   <div>
                     <h3 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>Payout Summary</h3>
                     <p style={{ fontSize: "12px", color: "#64748B", margin: "2px 0 0" }}>
-                      Illustrative request estimate
+                      Payout request estimate
                     </p>
                   </div>
                   <div
@@ -2220,31 +2123,33 @@ export default function ProviderPayoutsPage() {
                 <div style={{ display: "flex", flexDirection: "column", fontSize: "12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #F1F5F9" }}>
                     <span style={{ color: "#64748B" }}>Eligible balance</span>
-                    <strong style={{ color: "#0F172A" }}>{formatCurrency(availableBalance, "LKR")}</strong>
+                    <strong style={{ color: "#0F172A" }}>{formatCurrency(availableBalance, currencyCode)}</strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #F1F5F9" }}>
                     <span style={{ color: "#64748B" }}>Requested amount</span>
                     <strong style={{ color: "#EA580C", fontSize: "13px" }}>
-                      {formatCurrency(validRequestedAmount, "LKR")}
+                      {formatCurrency(validRequestedAmount, currencyCode)}
                     </strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #F1F5F9" }}>
                     <span style={{ color: "#64748B" }}>Applicable fees</span>
                     <strong style={{ color: "#0F172A" }}>
-                      {feeAmount > 0 ? formatCurrency(feeAmount, "LKR") : "Subject to configuration"}
+                      {feeAmount > 0 ? formatCurrency(feeAmount, currencyCode) : "Subject to configuration"}
                     </strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #F1F5F9" }}>
                     <span style={{ color: "#64748B" }}>Expected net transfer</span>
                     <strong style={{ color: "#0F172A" }}>
                       {validRequestedAmount > 0 && feeAmount > 0
-                        ? formatCurrency(expectedNetTransfer, "LKR")
+                        ? formatCurrency(expectedNetTransfer, currencyCode)
                         : "Confirmed during processing"}
                     </strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "9px 0" }}>
                     <span style={{ color: "#64748B" }}>Destination</span>
-                    <strong style={{ color: "#0F172A" }}>Account ending {last4Digits}</strong>
+                    <strong style={{ color: "#0F172A" }}>
+                      {last4Digits ? `Account ending ${last4Digits}` : "—"}
+                    </strong>
                   </div>
                 </div>
 
@@ -2401,7 +2306,7 @@ export default function ProviderPayoutsPage() {
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
               gap: "16px",
-              marginBottom: "8px"
+              marginBottom: "14px"
             }}
           >
             <div
@@ -2418,7 +2323,7 @@ export default function ProviderPayoutsPage() {
               <div>
                 <div style={{ fontSize: "12px", color: "#64748B", fontWeight: 600 }}>Total Successful Payouts</div>
                 <div style={{ fontSize: "24px", fontWeight: 700, margin: "6px 0", color: "#0F172A" }}>
-                  {formatCurrency(historyData.summary?.totalSuccessful ?? 74000, "LKR")}
+                  {formatCurrency(historyData.summary?.totalSuccessful ?? 0, currencyCode)}
                 </div>
                 <div style={{ fontSize: "12px", color: "#16A34A" }}>● Verified successful transfers</div>
               </div>
@@ -2454,7 +2359,7 @@ export default function ProviderPayoutsPage() {
               <div>
                 <div style={{ fontSize: "12px", color: "#64748B", fontWeight: 600 }}>Currently Processing</div>
                 <div style={{ fontSize: "24px", fontWeight: 700, margin: "6px 0", color: "#0F172A" }}>
-                  {formatCurrency(historyData.summary?.currentlyProcessing ?? 12500, "LKR")}
+                  {formatCurrency(historyData.summary?.currentlyProcessing ?? 0, currencyCode)}
                 </div>
                 <div style={{ fontSize: "12px", color: "#EA580C" }}>● Awaiting verified payment result</div>
               </div>
@@ -2490,7 +2395,7 @@ export default function ProviderPayoutsPage() {
               <div>
                 <div style={{ fontSize: "12px", color: "#64748B", fontWeight: 600 }}>Unresolved / Requires Review</div>
                 <div style={{ fontSize: "24px", fontWeight: 700, margin: "6px 0", color: "#0F172A" }}>
-                  {historyData.summary?.unresolvedCount ?? 2} payouts
+                  {historyData.summary?.unresolvedCount ?? 0} payouts
                 </div>
                 <div style={{ fontSize: "12px", color: "#D97706" }}>● Not yet confirmed as successful</div>
               </div>
@@ -2511,10 +2416,6 @@ export default function ProviderPayoutsPage() {
                 ⚠
               </span>
             </div>
-          </div>
-
-          <div style={{ textAlign: "right", fontSize: "10px", color: "#94A3B8", marginBottom: "10px" }}>
-            Illustrative sample data · LKR amounts
           </div>
 
           <div
@@ -2726,50 +2627,58 @@ export default function ProviderPayoutsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedHistoryItems.map((row) => {
-                    const rowLast4 = String(row.destination_ref || last4Digits).slice(-4) || "4821";
-                    return (
-                      <tr key={row._id || row.payout_reference} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                        <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>
-                          {row.payout_reference}
-                        </td>
-                        <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
-                          {formatDate(row.created_at)}
-                        </td>
-                        <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>
-                          {formatCurrency(row.payout_amount, row.currency || "LKR")}
-                        </td>
-                        <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                            <MiniBankIcon color="#EA580C" />
-                            <span>{row.payout_method || "Bank Transfer"}</span>
-                          </span>
-                        </td>
-                        <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
-                          •••• {rowLast4}
-                        </td>
-                        <td style={{ padding: "13px 8px" }}>
-                          <StatusPill status={row.payout_status} />
-                        </td>
-                        <td style={{ padding: "13px 8px", textAlign: "right" }}>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenDetails(row)}
-                            style={{
-                              background: "none",
-                              border: "none",
-                              color: "#EA580C",
-                              fontWeight: 600,
-                              fontSize: "12px",
-                              cursor: "pointer"
-                            }}
-                          >
-                            View Details &gt;
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {paginatedHistoryItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: "20px 8px", textAlign: "center", color: "#94A3B8" }}>
+                        {loading ? "Loading payouts..." : "No payouts found."}
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedHistoryItems.map((row) => {
+                      const rowLast4 = row.destination_ref ? String(row.destination_ref).slice(-4) : "";
+                      return (
+                        <tr key={row._id || row.payout_reference} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                          <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>
+                            {row.payout_reference}
+                          </td>
+                          <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
+                            {formatDate(row.created_at)}
+                          </td>
+                          <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>
+                            {formatCurrency(row.payout_amount, row.currency || currencyCode)}
+                          </td>
+                          <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                              <MiniBankIcon color="#EA580C" />
+                              <span>{row.payout_method || "—"}</span>
+                            </span>
+                          </td>
+                          <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
+                            {rowLast4 ? `•••• ${rowLast4}` : "—"}
+                          </td>
+                          <td style={{ padding: "13px 8px" }}>
+                            <StatusPill status={row.payout_status} />
+                          </td>
+                          <td style={{ padding: "13px 8px", textAlign: "right" }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDetails(row)}
+                              style={{
+                                background: "none",
+                                border: "none",
+                                color: "#EA580C",
+                                fontWeight: 600,
+                                fontSize: "12px",
+                                cursor: "pointer"
+                              }}
+                            >
+                              View Details &gt;
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -2916,9 +2825,13 @@ export default function ProviderPayoutsPage() {
             </button>
           </div>
 
-          {loadingDetail || !detailPayout ? (
+          {loadingDetail ? (
             <div style={{ backgroundColor: "#FFFFFF", padding: "24px", borderRadius: "12px", border: "1px solid #E2E8F0" }}>
               Loading payout details...
+            </div>
+          ) : !detailPayout ? (
+            <div style={{ backgroundColor: "#FFFFFF", padding: "24px", borderRadius: "12px", border: "1px solid #E2E8F0", color: "#64748B" }}>
+              No payout details found.
             </div>
           ) : (
             <>
@@ -2957,10 +2870,7 @@ export default function ProviderPayoutsPage() {
                       PAYOUT REFERENCE
                     </div>
                     <div style={{ fontSize: "20px", fontWeight: 700, marginTop: "2px", color: "#0F172A" }}>
-                      {detailPayout.payout_reference}
-                    </div>
-                    <div style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>
-                      Illustrative payout transaction
+                      {detailPayout.payout_reference || "—"}
                     </div>
                     <div
                       style={{
@@ -2989,10 +2899,7 @@ export default function ProviderPayoutsPage() {
                     PAYOUT AMOUNT
                   </div>
                   <div style={{ fontSize: "26px", fontWeight: 700, marginTop: "4px", color: "#0F172A" }}>
-                    {formatCurrency(detailPayout.payout_amount, detailPayout.currency || "LKR")}
-                  </div>
-                  <div style={{ fontSize: "11px", color: "#94A3B8", marginTop: "4px" }}>
-                    Sample value · LKR illustrative
+                    {formatCurrency(detailPayout.payout_amount, detailPayout.currency || currencyCode)}
                   </div>
                 </div>
 
@@ -3054,7 +2961,7 @@ export default function ProviderPayoutsPage() {
                     >
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PAYOUT ID</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>{detailPayout.payout_reference}</strong>
+                        <strong style={{ marginTop: "3px", display: "block" }}>{detailPayout.payout_reference || "—"}</strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PROVIDER</div>
@@ -3081,13 +2988,13 @@ export default function ProviderPayoutsPage() {
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PAYOUT AMOUNT</div>
                         <strong style={{ marginTop: "3px", display: "block" }}>
-                          {formatCurrency(detailPayout.payout_amount, detailPayout.currency || "LKR")}
+                          {formatCurrency(detailPayout.payout_amount, detailPayout.currency || currencyCode)}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>CURRENCY</div>
                         <strong style={{ marginTop: "3px", display: "block" }}>
-                          {detailPayout.currency || "LKR"} (illustrative)
+                          {detailPayout.currency || currencyCode}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
@@ -3104,18 +3011,20 @@ export default function ProviderPayoutsPage() {
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PAYOUT METHOD</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>{detailPayout.payout_method}</strong>
+                        <strong style={{ marginTop: "3px", display: "block" }}>{detailPayout.payout_method || "—"}</strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>DESTINATION REFERENCE</div>
                         <strong style={{ marginTop: "3px", display: "block" }}>
-                          Account •••• {String(detailPayout.destination_ref || last4Digits).slice(-4)}
+                          {detailPayout.destination_ref
+                            ? `Account •••• ${String(detailPayout.destination_ref).slice(-4)}`
+                            : "—"}
                         </strong>
                       </div>
                       <div>
                         <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>EXTERNAL TRANSACTION REFERENCE</div>
                         <strong style={{ marginTop: "3px", display: "block" }}>
-                          {detailPayout.external_txn_ref || "EXT-****-7821"}
+                          {detailPayout.external_txn_ref || "—"}
                         </strong>
                       </div>
                       <div>
@@ -3180,13 +3089,13 @@ export default function ProviderPayoutsPage() {
                               detailEarnings.map((er, idx) => (
                                 <tr key={er._id || idx} style={{ borderBottom: "1px solid #F1F5F9" }}>
                                   <td style={{ padding: "11px 10px", fontWeight: 700 }}>
-                                    {er.earningsRef || `EAR-2026-034${idx + 1}`}
+                                    {er.earningsRef || er.earnings_reference || "—"}
                                   </td>
                                   <td style={{ padding: "11px 10px", color: "#64748B", fontSize: "12px" }}>
-                                    {er.bookingRef || String(er.booking_id || "BKG-2026-0780")}
+                                    {er.bookingRef || er.booking_reference || String(er.booking_id || "—")}
                                   </td>
                                   <td style={{ padding: "11px 10px", fontWeight: 700 }}>
-                                    {formatCurrency(er.earnings_amount, er.currency || "LKR")}
+                                    {formatCurrency(er.earnings_amount, er.currency || currencyCode)}
                                   </td>
                                   <td style={{ padding: "11px 10px", textAlign: "right", color: "#16A34A", fontSize: "12px", fontWeight: 600 }}>
                                     <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
@@ -3197,14 +3106,9 @@ export default function ProviderPayoutsPage() {
                                 </tr>
                               ))
                             ) : (
-                              <tr style={{ borderBottom: "1px solid #F1F5F9" }}>
-                                <td style={{ padding: "11px 10px", fontWeight: 700 }}>EAR-2026-0341</td>
-                                <td style={{ padding: "11px 10px", color: "#64748B", fontSize: "12px" }}>BKG-2026-0780</td>
-                                <td style={{ padding: "11px 10px", fontWeight: 700 }}>
-                                  {formatCurrency(detailPayout.payout_amount, detailPayout.currency || "LKR")}
-                                </td>
-                                <td style={{ padding: "11px 10px", textAlign: "right", color: "#16A34A", fontSize: "12px", fontWeight: 600 }}>
-                                  ✓ Included
+                              <tr>
+                                <td colSpan={4} style={{ padding: "16px 10px", textAlign: "center", color: "#94A3B8", fontSize: "12px" }}>
+                                  No related earnings records found.
                                 </td>
                               </tr>
                             )}
@@ -3226,10 +3130,7 @@ export default function ProviderPayoutsPage() {
                     >
                       <span style={{ color: "#94A3B8", fontWeight: 700, fontSize: "10px" }}>TOTAL ALLOCATED</span>
                       <strong style={{ fontSize: "14px", color: "#0F172A" }}>
-                        {formatCurrency(
-                          totalAllocatedAmount > 0 ? totalAllocatedAmount : detailPayout.payout_amount,
-                          detailPayout.currency || "LKR"
-                        )}
+                        {formatCurrency(totalAllocatedAmount, detailPayout.currency || currencyCode)}
                       </strong>
                     </div>
                   </div>
@@ -3271,7 +3172,7 @@ export default function ProviderPayoutsPage() {
                           borderBottom: "1px solid #F1F5F9"
                         }}
                       >
-                        Illustrative verified event sequence
+                        Verified event sequence
                       </p>
                     </div>
 
@@ -3409,9 +3310,9 @@ export default function ProviderPayoutsPage() {
                           : `Current status: ${detailPayout.payout_status}`}
                       </div>
                       <div style={{ fontSize: "11.5px", color: "#64748B", marginTop: "2px", lineHeight: 1.45 }}>
-                        This payout has a verified successful
-                        <br />
-                        processing result.
+                        {detailPayout.payout_status === "Successful"
+                          ? "This payout has a verified successful processing result."
+                          : "Latest status recorded from payout processing."}
                       </div>
                     </div>
                   </div>
@@ -3449,7 +3350,7 @@ export default function ProviderPayoutsPage() {
                 }}
               >
                 <div style={{ fontSize: "11px", color: "#94A3B8" }}>
-                  Illustrative sample UI · Financial details masked for privacy
+                  Financial details masked for privacy
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
