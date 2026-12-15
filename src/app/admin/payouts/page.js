@@ -601,7 +601,7 @@ export default function AdminPayoutsPage() {
     setKind("payouts");
   }
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-16">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">Admin Payout Management</h1>
         <p className="mt-1 text-sm text-[#64748B]">Review payout requests and track provider earnings.</p>

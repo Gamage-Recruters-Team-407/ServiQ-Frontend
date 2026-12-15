@@ -69,7 +69,7 @@ export default function AdminAIMonitoringPage() {
             AI-Assisted Operations &amp; Monitoring
           </h1>
           <p className="portal-subtitle mt-1 text-sm text-slate-600">
-            AI service availability, fallback rate, cache performance, and guardrail logs (SRS §25)
+            AI service availability, fallback rate, cache performance, and guardrail logs
           </p>
         </div>
         <button

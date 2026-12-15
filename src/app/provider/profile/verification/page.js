@@ -48,6 +48,50 @@ function DocCard({ slot, file, error, onPick, onClear }) {
   );
 }
 
+// Progress steps: done / current / failed / todo
+function Steps({ ver }) {
+  const status = ver.verification_status;
+  const submitted = ver.documents.length > 0 && status !== "Not Submitted";
+  const reviewDone = ["Verified", "Rejected"].includes(status);
+  const steps = [
+    { label: "Profile completed", hint: "Your business and service details", state: ver.profile_completed ? "done" : "current" },
+    { label: "Documents submitted", hint: "ID, address and other documents", state: submitted ? "done" : ver.profile_completed ? "current" : "todo" },
+    {
+      label: status === "Rejected" ? "Review: changes needed" : "Admin review",
+      hint: status === "Rejected" ? "Upload the rejected documents again" : "An admin checks your documents",
+      state: status === "Rejected" ? "failed" : reviewDone ? "done" : submitted ? "current" : "todo"
+    },
+    { label: "Verified", hint: "Customers can find and book you", state: status === "Verified" ? "done" : "todo" }
+  ];
+  const dot = {
+    done: "bg-[#15803D] text-white",
+    current: "bg-[#F97316] text-[#0F172A]",
+    failed: "bg-[#DC2626] text-white",
+    todo: "bg-[#F1F5F9] text-[#64748B]"
+  };
+  return (
+    <ol className="space-y-0">
+      {steps.map((st, i) => (
+        <li key={st.label} className="relative flex gap-3 pb-5 last:pb-0">
+          {i < steps.length - 1 && <span className="absolute left-[13px] top-7 h-[calc(100%-28px)] w-0.5 bg-[#E2E8F0]" aria-hidden="true" />}
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${dot[st.state]}`}>
+            {st.state === "done" ? "✓" : st.state === "failed" ? "!" : i + 1}
+          </span>
+          <div>
+            <p className={`text-sm font-semibold ${st.state === "todo" ? "text-[#64748B]" : "text-[#0F172A]"}`}>{st.label}</p>
+            <p className="text-xs text-[#64748B]">{st.hint}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const REVIEW_BADGE = {
+  Valid: ["bg-[#DCFCE7] text-[#15803D]", "Accepted"],
+  Invalid: ["bg-[#FEE2E2] text-[#DC2626]", "Rejected"]
+};
+
 export default function ProviderVerificationPage() {
   const [ver, setVer] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -128,7 +172,7 @@ export default function ProviderVerificationPage() {
           </p>
           <p className="text-sm">Status: <StatusBadge value={status} /></p>
         </div>
-        <Link href="/provider/profile" className="rounded-lg border border-[#E2E8F0] bg-white px-5 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#FFF7ED]">
+        <Link href="/provider/profile" className="rounded-lg bg-[#F97316] px-5 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#EA580C]">
           &larr; Back to profile
         </Link>
       </div>
@@ -150,7 +194,8 @@ export default function ProviderVerificationPage() {
       )}
 
       {ver.documents.length > 0 && !ver.can_submit && (
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+        <div className="grid gap-5 lg:grid-cols-3">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6 lg:col-span-2">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-bold text-[#0F172A]">Submitted documents</h2>
             <p className="text-xs text-[#64748B]">Only you and ServiQ administrators can open these files.</p>
@@ -159,7 +204,12 @@ export default function ProviderVerificationPage() {
           <ul className="divide-y divide-[#E2E8F0] text-sm">
             {ver.documents.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="font-medium text-[#0F172A]">{d.label}</span>
+                <span className="flex items-center gap-2 font-medium text-[#0F172A]">
+                  {d.label}
+                  {REVIEW_BADGE[d.review_status] && (
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${REVIEW_BADGE[d.review_status][0]}`}>{REVIEW_BADGE[d.review_status][1]}</span>
+                  )}
+                </span>
                 <div className="flex items-center gap-4">
                   <span className="text-[#64748B]">{new Date(d.uploaded_at).toLocaleDateString()}</span>
                   <button type="button" onClick={() => viewDoc(d.id)} disabled={openingId === d.id}
@@ -171,6 +221,14 @@ export default function ProviderVerificationPage() {
             ))}
           </ul>
         </section>
+
+        <aside className="flex">
+          <section className="flex-1 rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+            <h2 className="mb-4 text-base font-bold text-[#0F172A]">Verification progress</h2>
+            <Steps ver={ver} />
+          </section>
+        </aside>
+        </div>
       )}
 
       {ver.can_submit && (

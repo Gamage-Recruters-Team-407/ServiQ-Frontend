@@ -17,6 +17,7 @@ import { bookingService } from "@/services/bookingService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import BookingStatusTimeline from "@/components/booking/BookingStatusTimeline";
 import StateMessage from "@/components/booking/StateMessage";
+import BookingProgress from "@/components/booking/BookingProgress";
 import {
   formatDateTime,
   formatLocation,
@@ -43,9 +44,9 @@ function Card({ title, children }) {
 // One label + value. "icon" is optional (a lucide-react icon shown in a small orange box)
 function Detail({ label, icon: Icon, children }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-start gap-3 rounded-xl border border-[#FED7AA]/70 bg-[#FFF7ED]/50 p-3">
       {Icon && (
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FFF7ED] text-[#EA580C]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#EA580C] shadow-sm">
           <Icon aria-hidden="true" className="h-4 w-4" />
         </span>
       )}
@@ -93,7 +94,7 @@ export default function AdminBookingDetailsPage() {
   }, [loadBooking]);
 
   const backLink = (
-    <Link href="/admin/bookings" className="text-sm font-semibold text-[#64748B] hover:text-[#EA580C]">
+    <Link href="/admin/bookings" className="inline-flex items-center rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-sm font-semibold text-[#475569] shadow-sm hover:border-[#F97316] hover:text-[#EA580C]">
       ← Back to Booking Monitoring
     </Link>
   );
@@ -135,7 +136,7 @@ export default function AdminBookingDetailsPage() {
       {/* Header */}
       <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+          <p className="inline-block rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#9A3412]">
             {booking.booking_reference || "No reference"}
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">{getServiceLabel(booking)}</h1>
@@ -176,7 +177,16 @@ export default function AdminBookingDetailsPage() {
           </Card>
 
           <Card title="Status history">
-            <BookingStatusTimeline history={booking.status_history || []} />
+            {/* Progress line (Requested -> ... -> Completed) */}
+            <BookingProgress
+              status={booking.booking_status}
+              history={booking.status_history || []}
+              requestedAt={booking.requested_at}
+            />
+            {/* Full list with dates and reasons */}
+            <div className="mt-5 border-t border-[#F1F5F9] pt-4">
+              <BookingStatusTimeline history={booking.status_history || []} />
+            </div>
           </Card>
         </div>
 

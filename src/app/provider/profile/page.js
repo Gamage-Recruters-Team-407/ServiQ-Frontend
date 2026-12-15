@@ -85,7 +85,7 @@ export default function ProviderProfilePage() {
   const percent = Math.round((doneCount / checklist.length) * 100);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-5 pb-10">
       {/* Header card */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white">
         <div className="p-5 sm:p-6">
@@ -149,7 +149,7 @@ export default function ProviderProfilePage() {
 
       {/* Two columns on large screens */}
       <div className="grid gap-5 lg:grid-cols-3 2xl:grid-cols-4">
-        <div className="grid content-start gap-5 lg:col-span-2 2xl:col-span-3 2xl:grid-cols-2">
+        <div className="grid gap-5 lg:col-span-2 lg:grid-rows-[auto_auto_1fr] 2xl:col-span-3 2xl:grid-cols-2 2xl:grid-rows-[auto_1fr]">
           <section className={card}>
             <h2 className="mb-2 text-base font-bold text-[#0F172A]">Contact details</h2>
             <dl>
@@ -166,13 +166,27 @@ export default function ProviderProfilePage() {
             <dl>
               <Row label="Experience" value={`${p.years_of_experience} ${p.years_of_experience === 1 ? "year" : "years"}`} />
               <Row label="Service area" value={[p.area, p.district, p.city].filter(Boolean).join(", ")} />
+              <Row label="Provider type" value={isBusiness ? "Business" : "Individual"} />
             </dl>
-            <h3 className="mb-1 mt-4 text-sm font-semibold text-[#0F172A]">About</h3>
-            <p className="whitespace-pre-line text-sm text-[#334155]">{p.bio || "Not provided"}</p>
+            <h3 className="mb-2 mt-4 text-sm font-semibold text-[#0F172A]">Service categories</h3>
+            {categories.length === 0 ? (
+              <p className="text-sm text-[#64748B]">No categories selected. <Link href="/provider/profile/edit" className="font-semibold underline">Add one</Link></p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {categories.map((c) => (
+                  <span key={c.id} className="rounded-full bg-[#FFEDD5] px-3 py-1 text-xs font-semibold text-[#B45309]">{c.name}</span>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className={`${card} 2xl:col-span-2`}>
+            <h2 className="mb-2 text-base font-bold text-[#0F172A]">About</h2>
+            <p className="whitespace-pre-line break-words text-sm text-[#334155]">{p.bio || "Not provided"}</p>
           </section>
         </div>
 
-        <aside className="space-y-5">
+        <aside className="flex flex-col gap-5">
           <section className={card}>
             <h2 className="mb-3 text-base font-bold text-[#0F172A]">Verification</h2>
             <div className="flex items-center justify-between text-sm">
@@ -190,20 +204,7 @@ export default function ProviderProfilePage() {
             </Link>
           </section>
 
-          <section className={card}>
-            <h2 className="mb-3 text-base font-bold text-[#0F172A]">Service categories</h2>
-            {categories.length === 0 ? (
-              <p className="text-sm text-[#64748B]">No categories selected. <Link href="/provider/profile/edit" className="font-semibold underline">Add one</Link></p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {categories.map((c) => (
-                  <span key={c.id} className="rounded-full bg-[#FFEDD5] px-3 py-1 text-xs font-semibold text-[#B45309]">{c.name}</span>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className={card}>
+          <section className={`${card} flex-1`}>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-base font-bold text-[#0F172A]">Profile strength</h2>
               <span className="text-sm font-semibold text-[#B45309]">{percent}%</span>
