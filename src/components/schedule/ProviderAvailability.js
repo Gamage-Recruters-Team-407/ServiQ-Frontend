@@ -295,13 +295,7 @@ export default function ProviderAvailability({ providerId, onClose }) {
         </aside>
       </div>
 
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
-        {notice && (
-          <p className="rounded-full bg-[#27313c] px-5 py-3 text-center text-sm font-semibold text-white shadow-xl">
-            {notice}
-          </p>
-        )}
-      </div>
+     
     </section>
   );
 }
