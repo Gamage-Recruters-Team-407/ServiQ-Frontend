@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Search,
   RefreshCw,
@@ -8,9 +9,17 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  RotateCcw
+  RotateCcw,
+  Layers,
+  Plus,
+  Pencil,
+  Trash2,
+  FolderTree,
+  CheckCircle2,
+  XCircle
 } from "lucide-react";
 import { adminService } from "@/services/adminService";
+import { serviceService } from "@/services/serviceService";
 import { loadAdminPages } from "@/services/loadAdminPages";
 
 const SERVICE_STATUS_OPTIONS = [
@@ -29,6 +38,8 @@ const STATUS_BADGE = {
   Archived: { pill: "bg-[#F1F5F9] text-[#64748B]", dot: "bg-[#94A3B8]" }
 };
 
+const CAT_PAGE_SIZE = 20;
+
 function formatPrice(price) {
   if (!price || price.amount === undefined || price.amount === null) return "—";
   const currency = price.currency || "LKR";
@@ -43,10 +54,17 @@ function shortId(id) {
   return str.length > 8 ? `SV-${str.slice(-6).toUpperCase()}` : str;
 }
 
-export default function AdminCategoriesAndServicesPage() {
-  const [activeTab, setActiveTab] = useState("services");
+function formatDate(dateVal) {
+  if (!dateVal) return "—";
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
 
-  // Services state
+export default function AdminCategoriesAndServicesPage() {
+  const [activeTab, setActiveTab] = useState("categories");
+
+  // Services state (Dev 17 oversight + Dev 04 links)
   const [services, setServices] = useState([]);
   const [svcPagination, setSvcPagination] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [svcSummary, setSvcSummary] = useState({
@@ -62,7 +80,7 @@ export default function AdminCategoriesAndServicesPage() {
   const [svcStatus, setSvcStatus] = useState("");
   const [svcPage, setSvcPage] = useState(1);
 
-  // Categories state
+  // Categories state (Dev 04 taxonomy management + Dev 17 oversight)
   const [categories, setCategories] = useState([]);
   const [catPage, setCatPage] = useState(1);
   const [catPagination, setCatPagination] = useState({ total: 0, page: 1, totalPages: 1 });
@@ -71,21 +89,37 @@ export default function AdminCategoriesAndServicesPage() {
   const [catSearchInput, setCatSearchInput] = useState("");
   const [catSearch, setCatSearch] = useState("");
   const [catStatus, setCatStatus] = useState("");
+  const [catLevelFilter, setCatLevelFilter] = useState("All");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
 
-  // Modals
+  // Modals (Dev 17 FR-ADM-004)
   const [inspectService, setInspectService] = useState(null);
   const [statusModal, setStatusModal] = useState(null); // { type: "service" | "category", item, nextStatus }
   const [reason, setReason] = useState("");
   const [modalError, setModalError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3500);
+  }, []);
+
+  const refreshAllCategories = useCallback(async (isActive = () => true) => {
+    try {
+      const items = await loadAdminPages(adminService.getCategories, isActive);
+      if (isActive()) setAllCategories(items);
+    } catch (err) {
+      if (isActive()) setError(err.message || "Failed to load category filters.");
+    }
+  }, []);
+
   const loadCategories = useCallback(async () => {
     try {
-      const params = { page: catPage, limit: 20 };
+      const params = { page: catPage, limit: CAT_PAGE_SIZE };
       if (catSearch.trim()) params.search = catSearch.trim();
       if (catStatus) params.status = catStatus;
       const res = await adminService.getCategories(params);
@@ -129,15 +163,14 @@ export default function AdminCategoriesAndServicesPage() {
 
   useEffect(() => {
     let active = true;
-    loadAdminPages(adminService.getCategories, () => active)
-      .then((items) => {
-        if (active) setAllCategories(items);
-      })
-      .catch((err) => {
-        if (active) setError(err.message || "Failed to load category filters.");
-      });
-    return () => { active = false; };
-  }, []);
+    const timer = setTimeout(() => {
+      refreshAllCategories(() => active);
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [refreshAllCategories]);
 
   useEffect(() => {
     if (!statusModal && !inspectService) return undefined;
@@ -151,9 +184,46 @@ export default function AdminCategoriesAndServicesPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [statusModal, inspectService]);
 
+  const subcategoriesCount = useMemo(
+    () => allCategories.filter((c) => Boolean(c.parent_category_id)).length,
+    [allCategories]
+  );
+
+  // When a hierarchy level filter is active, filter across allCategories and paginate client-side
+  // so Top-Level / Subcategories results are accurate across every page.
+  const { visibleCategories, effectiveCatPagination } = useMemo(() => {
+    if (catLevelFilter === "All") {
+      return {
+        visibleCategories: categories,
+        effectiveCatPagination: catPagination
+      };
+    }
+
+    const q = catSearch.trim().toLowerCase();
+    const matched = allCategories.filter((cat) => {
+      if (catLevelFilter === "Top-Level" && cat.parent_category_id) return false;
+      if (catLevelFilter === "Subcategories" && !cat.parent_category_id) return false;
+      if (catStatus && cat.status !== catStatus) return false;
+      if (q) {
+        const hay = `${cat.name || ""} ${cat.slug || ""} ${cat.description || ""} ${cat.parentCategoryName || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const total = matched.length;
+    const totalPages = Math.max(1, Math.ceil(total / CAT_PAGE_SIZE));
+    const safePage = Math.min(catPage, totalPages);
+    const start = (safePage - 1) * CAT_PAGE_SIZE;
+
+    return {
+      visibleCategories: matched.slice(start, start + CAT_PAGE_SIZE),
+      effectiveCatPagination: { total, page: safePage, totalPages }
+    };
+  }, [catLevelFilter, categories, catPagination, allCategories, catSearch, catStatus, catPage]);
+
   function openStatusModal(type, item) {
-    const defaultNext =
-      item.status === "Active" ? "Inactive" : "Active";
+    const defaultNext = item.status === "Active" ? "Inactive" : "Active";
     setStatusModal({ type, item, nextStatus: defaultNext });
     setReason("");
     setModalError("");
@@ -184,16 +254,34 @@ export default function AdminCategoriesAndServicesPage() {
           trimmedReason
         );
       }
-      setToast(
-        `${statusModal.item.name} updated to ${statusModal.nextStatus}.`
-      );
+      showToast(`${statusModal.item.name} updated to ${statusModal.nextStatus}.`);
       setStatusModal(null);
-      await loadAll();
-      setTimeout(() => setToast(""), 3500);
+      await Promise.all([loadAll(), refreshAllCategories()]);
     } catch (err) {
       setModalError(err.message || "Failed to update status.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDeleteCategory(cat) {
+    if (
+      !window.confirm(
+        `Delete category "${cat.name}"? Categories with services or subcategories cannot be deleted.`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(cat._id);
+    setError("");
+    try {
+      await serviceService.deleteCategory(cat._id);
+      showToast(`"${cat.name}" deleted.`);
+      await Promise.all([loadAll(), refreshAllCategories()]);
+    } catch (err) {
+      setError(err.message || "Could not delete category.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -209,34 +297,50 @@ export default function AdminCategoriesAndServicesPage() {
     setCatSearchInput("");
     setCatSearch("");
     setCatStatus("");
+    setCatLevelFilter("All");
     setCatPage(1);
   }
 
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[#64748B]">
-            Administration / <span className="font-semibold text-[#0F172A]">Manage Services</span>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#EA580C]">
+            Admin Console &rsaquo; Service Management
           </p>
           <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">
-            Manage <span className="text-[#F97316]">Services</span>
+            Service Categories &amp; <span className="text-[#F97316]">Oversight</span>
           </h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Oversee platform service offerings and categories, and moderate availability (FR-ADM-004).
+            Maintain marketplace taxonomy, parent–child hierarchy, and moderate platform service offerings (SRS §9.2, FR-ADM-004).
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadAll}
-          disabled={loading}
-          className="inline-flex items-center gap-2 self-start rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] transition hover:bg-[#FFF7ED] disabled:opacity-60"
-        >
-          <RefreshCw className={`h-4 w-4 text-[#F97316] ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => Promise.all([loadAll(), refreshAllCategories()])}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] transition hover:bg-[#FFF7ED] disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 text-[#F97316] ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          <Link
+            href="/admin/services"
+            className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+          >
+            Manage Services
+          </Link>
+          <Link
+            href="/admin/categories/new"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
+          >
+            <Plus className="h-4 w-4" />
+            Add Category
+          </Link>
+        </div>
       </div>
 
       {toast && (
@@ -246,30 +350,61 @@ export default function AdminCategoriesAndServicesPage() {
       )}
 
       {error && (
-        <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">
+        <div
+          role="alert"
+          className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]"
+        >
           {error}
         </div>
       )}
 
-      {/* Main White Card Container (Matches Figma) */}
+      {/* Category KPI Cards (Dev 04) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+          <div className="rounded-lg bg-[#FFF7ED] p-2.5 text-[#F97316]">
+            <Layers className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-[#64748B]">Total Categories</p>
+            <p className="text-xl font-bold text-[#0F172A]">{catSummary.total}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+          <div className="rounded-lg bg-[#DCFCE7] p-2.5 text-[#15803D]">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-[#64748B]">Active Categories</p>
+            <p className="text-xl font-bold text-[#0F172A]">{catSummary.activeCount}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+          <div className="rounded-lg bg-[#F1F5F9] p-2.5 text-[#64748B]">
+            <XCircle className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-[#64748B]">Inactive Categories</p>
+            <p className="text-xl font-bold text-[#0F172A]">{catSummary.inactiveCount}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+          <div className="rounded-lg bg-[#EFF6FF] p-2.5 text-[#2563EB]">
+            <FolderTree className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-[#64748B]">Subcategories</p>
+            <p className="text-xl font-bold text-[#0F172A]">{subcategoriesCount}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main White Card Container (Dev 17 Tabbed Oversight + Dev 04 CRUD) */}
       <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-sm">
         {/* Tabs Header */}
         <div className="flex items-center gap-6 border-b border-[#E2E8F0] px-6 pt-3">
-          <button
-            type="button"
-            onClick={() => setActiveTab("services")}
-            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-sm font-semibold transition ${
-              activeTab === "services"
-                ? "border-[#F97316] text-[#0F172A]"
-                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
-            }`}
-          >
-            <span>Services</span>
-            <span className="rounded-full bg-[#FFEDD5] px-2 py-0.5 text-xs font-semibold text-[#EA580C]">
-              {svcSummary.total}
-            </span>
-          </button>
-
           <button
             type="button"
             onClick={() => setActiveTab("categories")}
@@ -280,11 +415,235 @@ export default function AdminCategoriesAndServicesPage() {
             }`}
           >
             <span>Categories</span>
-            <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-xs font-semibold text-[#64748B]">
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                activeTab === "categories"
+                  ? "bg-[#FFEDD5] text-[#EA580C]"
+                  : "bg-[#F1F5F9] text-[#64748B]"
+              }`}
+            >
               {catSummary.total}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("services")}
+            className={`inline-flex items-center gap-2 border-b-2 pb-3 text-sm font-semibold transition ${
+              activeTab === "services"
+                ? "border-[#F97316] text-[#0F172A]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+            }`}
+          >
+            <span>Services</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                activeTab === "services"
+                  ? "bg-[#FFEDD5] text-[#EA580C]"
+                  : "bg-[#F1F5F9] text-[#64748B]"
+              }`}
+            >
+              {svcSummary.total}
+            </span>
+          </button>
         </div>
+
+        {/* CATEGORIES TAB */}
+        {activeTab === "categories" && (
+          <div>
+            {/* Filter Bar */}
+            <div className="flex flex-col gap-3 border-b border-[#E2E8F0] p-4 md:flex-row md:items-center">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setCatSearch(catSearchInput);
+                  setCatPage(1);
+                }}
+                className="relative flex-1"
+              >
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                <input
+                  type="search"
+                  value={catSearchInput}
+                  onChange={(e) => setCatSearchInput(e.target.value)}
+                  placeholder="Search categories by name, slug, or description..."
+                  className="w-full rounded-lg border border-[#E2E8F0] bg-white py-2 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#F97316] focus:outline-none"
+                />
+              </form>
+
+              <select
+                value={catStatus}
+                onChange={(e) => {
+                  setCatStatus(e.target.value);
+                  setCatPage(1);
+                }}
+                className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+              >
+                <option value="">All statuses</option>
+                {CATEGORY_STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={catLevelFilter}
+                onChange={(e) => {
+                  setCatLevelFilter(e.target.value);
+                  setCatPage(1);
+                }}
+                className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
+              >
+                <option value="All">All levels</option>
+                <option value="Top-Level">Top-Level Only</option>
+                <option value="Subcategories">Subcategories Only</option>
+              </select>
+
+              {(catSearch || catStatus || catLevelFilter !== "All") && (
+                <button
+                  type="button"
+                  onClick={handleResetCategoryFilters}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFF7ED] px-3 py-2 text-sm font-medium text-[#EA580C] hover:bg-[#FFEDD5]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {/* Categories Table */}
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-sm">
+                <thead className="bg-[#FFF7ED]/60 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  <tr>
+                    <th className="px-6 py-3">Category</th>
+                    <th className="px-4 py-3">Parent Category</th>
+                    <th className="px-4 py-3">Services</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Updated</th>
+                    <th className="px-6 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-10 text-center text-[#64748B]">
+                        Loading categories...
+                      </td>
+                    </tr>
+                  ) : visibleCategories.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-10 text-center text-[#64748B]">
+                        {catSummary.total === 0
+                          ? "Create your first service category to populate the marketplace catalogue."
+                          : "No service categories found matching the selected filters."}
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleCategories.map((cat) => {
+                      const badge = STATUS_BADGE[cat.status] || STATUS_BADGE.Inactive;
+                      const isActive = cat.status === "Active";
+                      return (
+                        <tr key={cat._id} className="hover:bg-[#FFF7ED]/40">
+                          <td className="px-6 py-3.5">
+                            <p className="font-semibold text-[#0F172A]">{cat.name}</p>
+                            <p className="mt-0.5 line-clamp-1 text-xs text-[#64748B]">
+                              {cat.description || (cat.slug ? `/${cat.slug}` : "—")}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 text-sm text-[#0F172A]">
+                            {cat.parentCategoryName ? (
+                              <span className="rounded-md bg-[#F1F5F9] px-2 py-1 text-xs font-medium text-[#334155]">
+                                {cat.parentCategoryName}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-[#94A3B8]">Top-level</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-sm font-medium text-[#0F172A]">
+                            {cat.servicesCount ?? 0}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${badge.pill}`}
+                            >
+                              <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
+                              {cat.status}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-xs text-[#64748B]">
+                            {formatDate(cat.updated_at || cat.created_at)}
+                          </td>
+                          <td className="whitespace-nowrap px-6 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Link
+                                href={`/admin/categories/${cat._id}/edit`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155] hover:border-[#F97316] hover:text-[#EA580C]"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => openStatusModal("category", cat)}
+                                className="rounded-lg bg-[#FFEDD5] px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-[#FDBA74]/50"
+                              >
+                                {isActive ? "Deactivate" : "Activate"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === cat._id}
+                                onClick={() => handleDeleteCategory(cat)}
+                                title="Delete unused category"
+                                className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#64748B] hover:border-[#FCA5A5] hover:text-[#DC2626] disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] px-6 py-3 text-xs text-[#64748B]">
+              <span>
+                Showing {visibleCategories.length} of {effectiveCatPagination.total} categories
+              </span>
+              <nav aria-label="Category pages" className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loading || effectiveCatPagination.page <= 1}
+                  onClick={() => setCatPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 font-medium text-[#0F172A] hover:bg-[#FFF7ED] disabled:opacity-50"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Previous
+                </button>
+                <span>
+                  Page {effectiveCatPagination.page} of {effectiveCatPagination.totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    loading || effectiveCatPagination.page >= effectiveCatPagination.totalPages
+                  }
+                  onClick={() =>
+                    setCatPage((p) => Math.min(effectiveCatPagination.totalPages, p + 1))
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 font-medium text-[#0F172A] hover:bg-[#FFF7ED] disabled:opacity-50"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </nav>
+            </div>
+          </div>
+        )}
 
         {/* SERVICES TAB */}
         {activeTab === "services" && (
@@ -351,6 +710,14 @@ export default function AdminCategoriesAndServicesPage() {
                   Reset
                 </button>
               )}
+
+              <Link
+                href="/admin/services/new"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F97316] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
+              >
+                <Plus className="h-4 w-4" />
+                Add Service
+              </Link>
             </div>
 
             {/* Services Table */}
@@ -396,7 +763,9 @@ export default function AdminCategoriesAndServicesPage() {
                             {svc.categoryName || "Uncategorized"}
                           </td>
                           <td className="px-4 py-3.5 text-sm text-[#0F172A]">
-                            {svc.providerName || "Provider"}
+                            {svc.is_catalog_template
+                              ? "Platform Catalogue"
+                              : svc.providerName || "Provider"}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-sm text-[#0F172A]">
                             {formatPrice(svc.price)}
@@ -422,14 +791,17 @@ export default function AdminCategoriesAndServicesPage() {
                                 <Eye className="h-3.5 w-3.5" />
                                 Inspect
                               </button>
+                              <Link
+                                href={`/admin/services/${svc._id}/edit`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155] hover:border-[#F97316] hover:text-[#EA580C]"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </Link>
                               <button
                                 type="button"
                                 onClick={() => openStatusModal("service", svc)}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                                  isActive
-                                    ? "bg-[#FFEDD5] text-[#EA580C] hover:bg-[#FDBA74]/50"
-                                    : "bg-[#FFEDD5] text-[#EA580C] hover:bg-[#FDBA74]/50"
-                                }`}
+                                className="rounded-lg bg-[#FFEDD5] px-3 py-1.5 text-xs font-semibold text-[#EA580C] transition hover:bg-[#FDBA74]/50"
                               >
                                 {isActive ? "Deactivate" : "Activate / Status"}
                               </button>
@@ -474,137 +846,6 @@ export default function AdminCategoriesAndServicesPage() {
             </div>
           </div>
         )}
-
-        {/* CATEGORIES TAB */}
-        {activeTab === "categories" && (
-          <div>
-            {/* Filter Bar */}
-            <div className="flex flex-col gap-3 border-b border-[#E2E8F0] p-4 md:flex-row md:items-center">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setCatSearch(catSearchInput);
-                  setCatPage(1);
-                }}
-                className="relative flex-1"
-              >
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-                <input
-                  type="text"
-                  value={catSearchInput}
-                  onChange={(e) => setCatSearchInput(e.target.value)}
-                  placeholder="Search categories..."
-                  className="w-full rounded-lg border border-[#E2E8F0] bg-white py-2 pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#F97316] focus:outline-none"
-                />
-              </form>
-
-              <select
-                value={catStatus}
-                onChange={(e) => { setCatStatus(e.target.value); setCatPage(1); }}
-                className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#F97316] focus:outline-none"
-              >
-                <option value="">All statuses</option>
-                {CATEGORY_STATUS_OPTIONS.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-
-              {(catSearch || catStatus) && (
-                <button
-                  type="button"
-                  onClick={handleResetCategoryFilters}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFF7ED] px-3 py-2 text-sm font-medium text-[#EA580C] hover:bg-[#FFEDD5]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reset
-                </button>
-              )}
-            </div>
-
-            {/* Categories Table */}
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-sm">
-                <thead className="bg-[#FFF7ED]/60 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                  <tr>
-                    <th className="px-6 py-3">Category</th>
-                    <th className="px-4 py-3">Parent Category</th>
-                    <th className="px-4 py-3">Services</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-10 text-center text-[#64748B]">
-                        Loading categories...
-                      </td>
-                    </tr>
-                  ) : categories.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-10 text-center text-[#64748B]">
-                        No service categories found.
-                      </td>
-                    </tr>
-                  ) : (
-                    categories.map((cat) => {
-                      const badge = STATUS_BADGE[cat.status] || STATUS_BADGE.Inactive;
-                      const isActive = cat.status === "Active";
-                      return (
-                        <tr key={cat._id} className="hover:bg-[#FFF7ED]/40">
-                          <td className="px-6 py-3.5">
-                            <p className="font-semibold text-[#0F172A]">{cat.name}</p>
-                            <p className="mt-0.5 font-mono text-xs text-[#64748B]">
-                              {cat.slug || "—"}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3.5 text-sm text-[#0F172A]">
-                            {cat.parentCategoryName || "Top-level"}
-                          </td>
-                          <td className="px-4 py-3.5 text-sm font-medium text-[#0F172A]">
-                            {cat.servicesCount ?? 0}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${badge.pill}`}
-                            >
-                              <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
-                              {cat.status}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-3.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openStatusModal("category", cat)}
-                              className="rounded-lg bg-[#FFEDD5] px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-[#FDBA74]/50"
-                            >
-                              {isActive ? "Deactivate" : "Activate"}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] px-6 py-3 text-xs text-[#64748B]">
-              <span>Showing {categories.length} of {catPagination.total} categories</span>
-              <nav aria-label="Category pages" className="flex items-center gap-3">
-                <button type="button" disabled={loading || catPage <= 1} onClick={() => setCatPage(catPage - 1)} className="rounded-lg border px-2 py-1 disabled:opacity-50">
-                  Previous
-                </button>
-                <span>Page {catPagination.page} of {catPagination.totalPages}</span>
-                <button type="button" disabled={loading || catPage >= catPagination.totalPages} onClick={() => setCatPage(catPage + 1)} className="rounded-lg border px-2 py-1 disabled:opacity-50">
-                  Next
-                </button>
-              </nav>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Inspect Service Modal */}
@@ -640,7 +881,11 @@ export default function AdminCategoriesAndServicesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg bg-[#FFF7ED] p-3">
                   <span className="font-semibold text-[#64748B]">Provider</span>
-                  <p className="mt-0.5 font-medium text-[#0F172A]">{inspectService.providerName}</p>
+                  <p className="mt-0.5 font-medium text-[#0F172A]">
+                    {inspectService.is_catalog_template
+                      ? "Platform Catalogue"
+                      : inspectService.providerName}
+                  </p>
                 </div>
                 <div className="rounded-lg bg-[#FFF7ED] p-3">
                   <span className="font-semibold text-[#64748B]">Category</span>
@@ -661,7 +906,13 @@ export default function AdminCategoriesAndServicesPage() {
               </div>
             </div>
 
-            <div className="mt-5 flex justify-end">
+            <div className="mt-5 flex justify-end gap-2">
+              <Link
+                href={`/admin/services/${inspectService._id}/edit`}
+                className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#FFF7ED]"
+              >
+                Edit Service
+              </Link>
               <button
                 type="button"
                 onClick={() => setInspectService(null)}

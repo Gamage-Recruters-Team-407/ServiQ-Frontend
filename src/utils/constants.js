@@ -97,6 +97,24 @@ export const NOTIFICATION_EVENT_TYPES = {
   OTHER: "Other"
 };
 
+export const CATEGORY_STATUSES = {
+  ACTIVE: "Active",
+  INACTIVE: "Inactive"
+};
+
+export const SERVICE_STATUSES = {
+  ACTIVE: "Active",
+  INACTIVE: "Inactive",
+  TEMPORARILY_UNAVAILABLE: "Temporarily Unavailable",
+  ARCHIVED: "Archived"
+};
+
+export const PRICING_TYPES = {
+  FIXED: "Fixed",
+  HOURLY: "Hourly",
+  QUOTE: "Quote"
+};
+
 export const NOTIFICATION_STATUSES = {
   SUBMITTED: "Submitted",
   DELIVERED: "Delivered",

@@ -1,11 +1,30 @@
 "use client";
 
-import { Suspense, useState } from "react";
+/*
+ * Customer > Book a service  (Dev7 - Booking Management)
+ * ------------------------------------------------------
+ * Booking request form. Opened with ?service_id=...&provider_id=...
+ * (from Compare Providers, AI Assistant, Service Details, ...).
+ *
+ * Screens:
+ *   1. "No service selected"  - when the URL has no service/provider
+ *   2. Booking form           - location, date & time, requirements + "Your selection" box
+ *   3. Success card           - after the request is sent
+ *
+ * Data: bookingService.createBooking(payload)
+ * Names in "Your selection": loaded with serviceService (read-only GET requests).
+ * If a name cannot be found, the short ID label is shown instead ("Service #ff3019").
+ */
+
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { bookingService } from "@/services/bookingService";
+import { serviceService } from "@/services/serviceService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import StateMessage from "@/components/booking/StateMessage";
+import { BOOKING_LINKS } from "@/components/booking/bookingLinks";
 import {
   formatMoney,
   formatSchedule,
@@ -27,7 +46,7 @@ const EMPTY_FORM = {
 };
 
 function inputClass(hasError) {
-  return `mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 disabled:bg-[#F8FAFC] ${
+  return `mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 disabled:bg-[#F8FAFC] ${
     hasError
       ? "border-[#DC2626] focus:ring-[#DC2626]/20"
       : "border-[#E2E8F0] focus:border-[#F97316] focus:ring-[#F97316]/20"
@@ -67,6 +86,51 @@ function Field({ id, label, required = false, error, className = "", children })
   );
 }
 
+// API lists can come as data: [...] or data: { items / services / providers: [...] }
+function toList(res) {
+  const data = res?.data;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.services)) return data.services;
+  if (Array.isArray(data?.providers)) return data.providers;
+  return [];
+}
+
+// True when one of the object's ID fields equals the ID from the URL
+function hasId(item, id, keys) {
+  return keys.some((key) => item?.[key] && String(item[key]) === String(id));
+}
+
+// Load the service name and provider name for the "Your selection" box.
+// Read-only GET requests. Any failure just returns "" (the ID label is shown instead).
+async function loadSelectionNames(serviceId, providerId) {
+  const [providersResult, servicesResult] = await Promise.allSettled([
+    serviceService.getPublicProviders(),
+    serviceService.getProviderServices(providerId),
+  ]);
+
+  // Provider name from the public provider list
+  const providers = providersResult.status === "fulfilled" ? toList(providersResult.value) : [];
+  const provider = providers.find((p) => hasId(p, providerId, ["provider_id", "user_id", "id", "_id"]));
+  const providerName = provider?.name || provider?.business_name || "";
+
+  // Service name from this provider's services, or from the service itself
+  const services = servicesResult.status === "fulfilled" ? toList(servicesResult.value) : [];
+  const service = services.find((item) => hasId(item, serviceId, ["id", "_id", "service_id"]));
+  let serviceName = service?.name || service?.title || service?.service?.name || "";
+
+  if (!serviceName) {
+    try {
+      const res = await serviceService.getServiceById(serviceId);
+      serviceName = res?.data?.name || res?.data?.title || res?.data?.service?.name || "";
+    } catch {
+      serviceName = "";
+    }
+  }
+
+  return { serviceName, providerName };
+}
+
 const backLink = (
   <Link href="/customer/bookings" className="text-sm font-semibold text-[#64748B] hover:text-[#EA580C]">
     ← Back to My Bookings
@@ -93,8 +157,28 @@ function CreateBookingForm() {
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(null);
 
+  // Names for the "Your selection" box ("" until loaded / if not found)
+  const [names, setNames] = useState({ serviceName: "", providerName: "" });
+
+  useEffect(() => {
+    if (!serviceId || !providerId) return;
+    let active = true; // ignore the result if the page was left
+    loadSelectionNames(serviceId, providerId).then((result) => {
+      if (active) setNames(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [serviceId, providerId]);
+
   // Used only to show labels for the selected service/provider
-  const selection = { service_id: serviceId, provider_id: providerId };
+  // (getServiceLabel / getProviderLabel use the name first, then the short ID)
+  const selection = {
+    service_id: serviceId,
+    provider_id: providerId,
+    service_name: names.serviceName,
+    provider_name: names.providerName,
+  };
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -145,7 +229,7 @@ function CreateBookingForm() {
   // No service/provider in the URL
   if (!serviceId || !providerId) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className="mx-auto max-w-3xl space-y-4 pb-16">
         {backLink}
         <StateMessage
           type="error"
@@ -160,9 +244,12 @@ function CreateBookingForm() {
   if (created) {
     const newId = getBookingId(created);
     return (
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className="mx-auto max-w-3xl space-y-4 pb-16">
         {backLink}
-        <section className="rounded-2xl border border-[#15803D]/30 bg-white p-6 text-center">
+        <section className="rounded-2xl border border-[#15803D]/30 bg-white p-6 text-center shadow-sm">
+          <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-green-50 text-[#15803D]">
+            <CheckCircle2 aria-hidden="true" className="h-7 w-7" />
+          </span>
           <p className="text-sm font-semibold text-[#15803D]">Booking request sent</p>
           <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">{created.booking_reference || "Your booking"}</h1>
           <div className="mt-2 flex justify-center">
@@ -184,17 +271,27 @@ function CreateBookingForm() {
           </dl>
           <p className="mt-6 text-sm text-[#64748B]">The provider will review your request. You will see the update in My Bookings.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
+            {/* "View booking" always shows when we have the new booking id */}
             {newId && (
               <Link
                 href={`/customer/bookings/${newId}`}
-                className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
+                className="rounded-xl bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
               >
                 View booking
               </Link>
             )}
+            {/* Dev9 chat: only for CONFIRMED bookings (same rule as the Booking Details page) */}
+            {newId && String(created.booking_status || "").toUpperCase() === "CONFIRMED" && BOOKING_LINKS.customerChat && (
+              <Link
+                href={BOOKING_LINKS.customerChat(newId, getProviderLabel(created))}
+                className="rounded-xl border border-[#F97316] px-4 py-2 text-sm font-semibold text-[#C2410C] hover:bg-[#FFF7ED]"
+              >
+                Message to provider
+              </Link>
+            )}
             <Link
               href="/customer/bookings"
-              className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#0F172A] hover:border-[#F97316]"
+              className="rounded-xl border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#0F172A] hover:border-[#F97316]"
             >
               Go to My Bookings
             </Link>
@@ -206,19 +303,21 @@ function CreateBookingForm() {
 
   // Booking form
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="pb-16">
       {backLink}
 
       <header className="mt-3">
-        <h1 className="text-2xl font-bold text-[#0F172A] sm:text-3xl">Book a service</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+          Book a <span className="text-[#F97316]">service</span>
+        </h1>
         <p className="mt-1 text-sm text-[#64748B]">Tell the provider where and when you need the service.</p>
       </header>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <form onSubmit={handleSubmit} noValidate className="space-y-6 lg:col-span-2">
           {/* Location */}
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <h2 className="text-base font-semibold text-[#0F172A]">Service location</h2>
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+            <h2 className="border-l-2 border-[#F97316] pl-2 text-base font-semibold text-[#0F172A]">Service location</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field id="address" label="Address" required error={errors.address} className="sm:col-span-2">
                 <input
@@ -272,8 +371,8 @@ function CreateBookingForm() {
           </section>
 
           {/* Date and time */}
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <h2 className="text-base font-semibold text-[#0F172A]">Date and time</h2>
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+            <h2 className="border-l-2 border-[#F97316] pl-2 text-base font-semibold text-[#0F172A]">Date and time</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field id="start" label="Start" required error={errors.start}>
                 <input
@@ -305,7 +404,7 @@ function CreateBookingForm() {
           </section>
 
           {/* Requirements */}
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
             <Field id="service_requirements" label="What do you need? (optional)">
               <textarea
                 id="service_requirements"
@@ -330,14 +429,14 @@ function CreateBookingForm() {
           <div className="flex justify-end gap-2">
             <Link
               href="/customer/bookings"
-              className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              className="rounded-xl border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               Cancel
             </Link>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-[#F97316] px-5 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
+              className="rounded-xl bg-[#F97316] px-5 py-2 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:opacity-60"
             >
               {submitting ? "Sending request..." : "Send booking request"}
             </button>
@@ -345,8 +444,8 @@ function CreateBookingForm() {
         </form>
 
         {/* Summary */}
-        <aside className="h-fit rounded-2xl border border-[#E2E8F0] bg-[#FFF7ED] p-5">
-          <h2 className="text-base font-semibold text-[#0F172A]">Your selection</h2>
+        <aside className="h-fit rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] p-5 shadow-sm lg:sticky lg:top-4">
+          <h2 className="border-l-2 border-[#F97316] pl-2 text-base font-semibold text-[#0F172A]">Your selection</h2>
           <dl className="mt-4 space-y-3 text-sm">
             <div>
               <dt className="text-[#64748B]">Service</dt>

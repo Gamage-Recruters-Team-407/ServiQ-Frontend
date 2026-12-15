@@ -8,12 +8,6 @@ const stats = [
   { label: "Average rating", value: "4.9", note: "From 8 reviews", icon: "star", tone: "amber" },
 ];
 
-const services = [
-  { title: "Home cleaning", category: "Cleaning", icon: "✦", color: "bg-sky-50 text-sky-600", price: "From LKR 4,000" },
-  { title: "Plumbing", category: "Repairs", icon: "⌁", color: "bg-blue-50 text-blue-600", price: "From LKR 2,000" },
-  { title: "AC servicing", category: "Appliances", icon: "❄", color: "bg-violet-50 text-violet-600", price: "From LKR 3,500" },
-];
-
 function StatCard({ label, value, note, icon, tone }) {
   const tones = {
     orange: "bg-orange-50 text-brand",
@@ -51,7 +45,7 @@ export default function CustomerDashboardPage() {
           </p>
         </div>
         <Link
-          href="/services"
+          href="/customer/services"
           className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-brand px-5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-hover sm:self-auto"
         >
           <span className="text-lg leading-none">+</span> Book a service
@@ -124,7 +118,7 @@ export default function CustomerDashboardPage() {
             Find trusted local experts, compare reviews, and book with confidence.
           </p>
           <Link
-            href="/services"
+            href="/customer/services"
             className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-hover"
           >
             Explore services <CustomerIcon name="arrow" size={16} />
@@ -133,37 +127,6 @@ export default function CustomerDashboardPage() {
             ✦
           </div>
         </article>
-      </section>
-
-      <section className="rounded-2xl border border-line bg-white p-5 shadow-card sm:p-6">
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-extrabold text-ink">Popular services</h2>
-            <p className="mt-1 text-sm text-slate-500">A few ways we can help around the home</p>
-          </div>
-          <Link href="/services" className="shrink-0 text-sm font-bold text-brand hover:text-brand-hover">
-            Browse all
-          </Link>
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          {services.map((service) => (
-            <Link
-              key={service.title}
-              href="/services"
-              className="group flex items-center gap-4 rounded-xl border border-slate-100 p-4 transition hover:border-orange-200 hover:bg-orange-50/40"
-            >
-              <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl text-2xl font-semibold ${service.color}`}>
-                {service.icon}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-medium text-slate-400">{service.category}</span>
-                <span className="mt-0.5 block font-bold text-ink">{service.title}</span>
-                <span className="mt-1 block text-xs text-slate-500">{service.price}</span>
-              </span>
-              <CustomerIcon name="chevron" size={17} className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand" />
-            </Link>
-          ))}
-        </div>
       </section>
 
       <section className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-white p-5 shadow-card sm:flex-row sm:items-center sm:p-6">

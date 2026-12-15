@@ -6,11 +6,22 @@ import { aiService } from "@/services/aiService";
 import { customerService } from "@/services/customerService";
 import AIRecommendationCard from "./AIRecommendationCard";
 
-const CITY_FILTERS = ["All", "Colombo", "Kandy", "Galle"];
+const MAX_RECOMMENDED_PROVIDERS = 3;
+const MAX_RECOMMENDATION_CANDIDATES = 25;
+
+function getUniqueProviderRecommendations(items) {
+  const uniqueProviders = new Map();
+  for (const item of items) {
+    if (item.providerId && !uniqueProviders.has(String(item.providerId))) {
+      uniqueProviders.set(String(item.providerId), item);
+    }
+    if (uniqueProviders.size === MAX_RECOMMENDED_PROVIDERS) break;
+  }
+  return Array.from(uniqueProviders.values());
+}
 
 export default function AIRecommendedProviders() {
   const [selectedCity, setSelectedCity] = useState(null);
-  const [profileCity, setProfileCity] = useState("");
   const [isLocationResolved, setIsLocationResolved] = useState(false);
   const [locationNotice, setLocationNotice] = useState("");
   const [recommendations, setRecommendations] = useState([]);
@@ -28,14 +39,8 @@ export default function AIRecommendedProviders() {
         const data = response?.data || response || {};
         const customer = data.customer_profile || {};
         const city = String(customer.profile_details?.address?.city || "").trim();
-        const matchingFilter = CITY_FILTERS.find(
-          (filter) => filter.toLowerCase() === city.toLowerCase()
-        );
-        const resolvedCity = matchingFilter || city;
-
-        setProfileCity(resolvedCity);
-        setSelectedCity(resolvedCity || "All");
-        if (!resolvedCity) {
+        setSelectedCity(city || "All");
+        if (!city) {
           setLocationNotice(
             "No city is set in your profile. Showing the highest-rated providers across all locations."
           );
@@ -64,31 +69,32 @@ export default function AIRecommendedProviders() {
     async function loadRecommendations() {
       try {
         const response = await aiService.getRecommendations({
-          limit: 3,
+          limit: MAX_RECOMMENDATION_CANDIDATES,
           sortBy: "rating",
           ...(selectedCity !== "All" ? { location: selectedCity } : {})
         });
         if (!active) return;
 
-        let results = Array.isArray(response?.data?.recommendations)
+        let candidates = Array.isArray(response?.data?.recommendations)
           ? response.data.recommendations
           : [];
         let usedFallback = false;
 
-        if (selectedCity !== "All" && results.length === 0) {
+        if (selectedCity !== "All" && candidates.length === 0) {
           const fallbackResponse = await aiService.getRecommendations({
-            limit: 3,
+            limit: MAX_RECOMMENDATION_CANDIDATES,
             sortBy: "rating"
           });
           if (!active) return;
-          results = Array.isArray(fallbackResponse?.data?.recommendations)
+          candidates = Array.isArray(fallbackResponse?.data?.recommendations)
             ? fallbackResponse.data.recommendations
             : [];
-          usedFallback = results.length > 0;
+          usedFallback = candidates.length > 0;
         }
 
+        const results = getUniqueProviderRecommendations(candidates);
         setRecommendations(results);
-        setUsingGlobalFallback(usedFallback);
+        setUsingGlobalFallback(usedFallback && results.length > 0);
         setError("");
       } catch (err) {
         if (!active) return;
@@ -106,23 +112,6 @@ export default function AIRecommendedProviders() {
       active = false;
     };
   }, [selectedCity, isLocationResolved]);
-
-  const cityFilters = [
-    "All",
-    ...(profileCity &&
-    !CITY_FILTERS.some((city) => city.toLowerCase() === profileCity.toLowerCase())
-      ? [profileCity]
-      : []),
-    ...CITY_FILTERS.slice(1)
-  ];
-
-  function handleCitySelect(city) {
-    if (city === selectedCity) return;
-    setIsLoading(true);
-    setError("");
-    setUsingGlobalFallback(false);
-    setSelectedCity(city);
-  }
 
   return (
     <section className="rounded-2xl border border-line bg-white p-5 shadow-card sm:p-6">
@@ -149,25 +138,10 @@ export default function AIRecommendedProviders() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {cityFilters.map((city) => (
-            <button
-              key={city}
-              type="button"
-              onClick={() => handleCitySelect(city)}
-              disabled={!isLocationResolved}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 ${
-                selectedCity === city
-                  ? "border border-orange-600 bg-orange-600 text-white shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {city}
-            </button>
-          ))}
+        <div>
           <Link
-            href="/services"
-            className="ml-2 text-xs font-bold text-brand hover:text-brand-hover"
+            href="/customer/providerlist"
+            className="text-xs font-bold text-brand hover:text-brand-hover"
           >
             AI Search →
           </Link>
@@ -195,14 +169,14 @@ export default function AIRecommendedProviders() {
             No active provider recommendations found{selectedCity !== "All" ? ` in ${selectedCity}` : ""}.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Try switching the city filter or use AI Smart Search on the Services page.
+            Update your profile location or try AI Search to find providers.
           </p>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-3">
           {recommendations.map((item) => (
             <AIRecommendationCard
-              key={item.serviceId}
+              key={item.providerId}
               item={item}
             />
           ))}
