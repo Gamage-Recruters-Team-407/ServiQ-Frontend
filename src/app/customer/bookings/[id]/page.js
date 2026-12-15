@@ -21,6 +21,7 @@ import ReasonModal from "@/components/booking/ReasonModal";
 import ModuleLinkButton from "@/components/booking/ModuleLinkButton";
 import { BOOKING_LINKS } from "@/components/booking/bookingLinks";
 import StateMessage from "@/components/booking/StateMessage";
+import BookingProgress from "@/components/booking/BookingProgress";
 import {
   formatDateTime,
   formatLocation,
@@ -72,9 +73,9 @@ function Card({ title, children }) {
 // One label + value. "icon" is optional (a lucide-react icon shown in a small orange box)
 function Detail({ label, icon: Icon, children }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-start gap-3 rounded-xl border border-[#FED7AA]/70 bg-[#FFF7ED]/50 p-3">
       {Icon && (
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FFF7ED] text-[#EA580C]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#EA580C] shadow-sm">
           <Icon aria-hidden="true" className="h-4 w-4" />
         </span>
       )}
@@ -209,7 +210,7 @@ export default function CustomerBookingDetailsPage() {
   }
 
   const backLink = (
-    <Link href="/customer/bookings" className="text-sm font-semibold text-[#64748B] hover:text-[#EA580C]">
+    <Link href="/customer/bookings" className="inline-flex items-center rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-sm font-semibold text-[#475569] shadow-sm hover:border-[#F97316] hover:text-[#EA580C]">
       ← Back to My Bookings
     </Link>
   );
@@ -255,7 +256,7 @@ export default function CustomerBookingDetailsPage() {
   const showPayNow = ["REQUESTED", "ACCEPTED"].includes(statusKey);
   const payHref = statusKey === "ACCEPTED" && BOOKING_LINKS.payment ? BOOKING_LINKS.payment(id) : null;
   const payHint = statusKey === "REQUESTED" ? "Available after the provider accepts" : "Payment is coming soon";
-  const showChat = ["ACCEPTED", "CONFIRMED"].includes(statusKey);
+  const showChat = ["ACCEPTED", "CONFIRMED"].includes(statusKey); // Dev9 rule (PR #63)
   const chatHref = BOOKING_LINKS.customerChat
     ? BOOKING_LINKS.customerChat(id, getProviderLabel(booking))
     : null;
@@ -267,7 +268,7 @@ export default function CustomerBookingDetailsPage() {
       {/* Header */}
       <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+          <p className="inline-block rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#9A3412]">
             {booking.booking_reference || "No reference"}
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">{getServiceLabel(booking)}</h1>
@@ -374,10 +375,17 @@ export default function CustomerBookingDetailsPage() {
           )}
 
           <Card title="Status history">
+            {/* Progress line (Requested -> ... -> Completed) */}
+            <BookingProgress
+              status={booking.booking_status}
+              history={booking.status_history || []}
+              requestedAt={booking.requested_at}
+            />
+            {/* Full list with dates and reasons */}
             {history.length === 0 ? (
-              <p className="text-sm text-[#64748B]">No status changes recorded yet.</p>
+              <p className="mt-4 text-sm text-[#64748B]">No status changes recorded yet.</p>
             ) : (
-              <ol className="space-y-4 border-l-2 border-[#E2E8F0] pl-5">
+              <ol className="mt-5 space-y-4 border-l-2 border-[#E2E8F0] pl-5 pt-1">
                 {history.map((item, index) => (
                   <li key={`${historyStatus(item)}-${index}`} className="relative">
                     <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-white bg-[#F97316]" />
