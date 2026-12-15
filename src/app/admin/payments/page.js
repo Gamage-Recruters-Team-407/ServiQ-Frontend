@@ -191,7 +191,7 @@ export default function AdminPaymentsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-16">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">Payment Monitoring</h1>
