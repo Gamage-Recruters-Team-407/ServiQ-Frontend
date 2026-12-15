@@ -218,7 +218,7 @@ export default function MessagingWorkspace({
     (conversation) => Number(conversation.unread_count) > 0
   ).length;
   const readOnly = bookingStatus
-    ? String(bookingStatus).toLowerCase() !== "confirmed"
+    ? !["accepted", "confirmed"].includes(String(bookingStatus).toLowerCase())
     : !messagesLoading;
 
   const handleSendMessage = useCallback(async (content, replyToId) => {

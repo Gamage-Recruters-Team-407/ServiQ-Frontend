@@ -255,7 +255,7 @@ export default function CustomerBookingDetailsPage() {
   const showPayNow = ["REQUESTED", "ACCEPTED"].includes(statusKey);
   const payHref = statusKey === "ACCEPTED" && BOOKING_LINKS.payment ? BOOKING_LINKS.payment(id) : null;
   const payHint = statusKey === "REQUESTED" ? "Available after the provider accepts" : "Payment is coming soon";
-  const showChat = statusKey === "CONFIRMED";
+  const showChat = ["ACCEPTED", "CONFIRMED"].includes(statusKey);
   const chatHref = BOOKING_LINKS.customerChat
     ? BOOKING_LINKS.customerChat(id, getProviderLabel(booking))
     : null;
