@@ -8,8 +8,9 @@ export async function apiClient(endpoint, options = {}) {
     token = localStorage.getItem("serviq_token");
   }
 
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const defaultHeaders = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...headers
   };
@@ -21,7 +22,7 @@ export async function apiClient(endpoint, options = {}) {
   };
 
   if (body) {
-    config.body = JSON.stringify(body);
+    config.body = isFormData ? body : JSON.stringify(body);
   }
 
   try {
