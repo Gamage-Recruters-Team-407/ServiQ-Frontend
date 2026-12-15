@@ -9,11 +9,14 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-[#FFFFFF] text-[#0F172A] antialiased">
-        <AuthProvider>
-          {children}
-        </AuthProvider>
-      </body>
-    </html>
+  <body
+    suppressHydrationWarning
+    className="min-h-screen bg-[#FFFFFF] text-[#0F172A] antialiased"
+  >
+    <AuthProvider>
+      {children}
+    </AuthProvider>
+  </body>
+</html>
   );
 }
