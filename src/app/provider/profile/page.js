@@ -85,7 +85,7 @@ export default function ProviderProfilePage() {
   const percent = Math.round((doneCount / checklist.length) * 100);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-5 pb-10">
       {/* Header card */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white">
         <div className="p-5 sm:p-6">
@@ -149,7 +149,7 @@ export default function ProviderProfilePage() {
 
       {/* Two columns on large screens */}
       <div className="grid gap-5 lg:grid-cols-3 2xl:grid-cols-4">
-        <div className="grid content-start gap-5 lg:col-span-2 2xl:col-span-3 2xl:grid-cols-2">
+        <div className="grid gap-5 lg:col-span-2 lg:grid-rows-[auto_auto_1fr] 2xl:col-span-3 2xl:grid-cols-2 2xl:grid-rows-[auto_1fr]">
           <section className={card}>
             <h2 className="mb-2 text-base font-bold text-[#0F172A]">Contact details</h2>
             <dl>
@@ -186,7 +186,7 @@ export default function ProviderProfilePage() {
           </section>
         </div>
 
-        <aside className="space-y-5">
+        <aside className="flex flex-col gap-5">
           <section className={card}>
             <h2 className="mb-3 text-base font-bold text-[#0F172A]">Verification</h2>
             <div className="flex items-center justify-between text-sm">
@@ -204,7 +204,7 @@ export default function ProviderProfilePage() {
             </Link>
           </section>
 
-          <section className={card}>
+          <section className={`${card} flex-1`}>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-base font-bold text-[#0F172A]">Profile strength</h2>
               <span className="text-sm font-semibold text-[#B45309]">{percent}%</span>

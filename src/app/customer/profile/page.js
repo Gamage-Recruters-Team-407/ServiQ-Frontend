@@ -240,7 +240,7 @@ export default function CustomerProfilePage() {
   const percent = Math.round((doneCount / checks.length) * 100);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-5 pb-24">
       <AuthAlert type={alert?.type} message={alert?.message} />
 
       {!isEditing ? (
@@ -287,7 +287,7 @@ export default function CustomerProfilePage() {
           )}
 
           <div className="grid gap-5 lg:grid-cols-3">
-            <div className="grid content-start gap-5 lg:col-span-2 2xl:grid-cols-2">
+            <div className="grid gap-5 lg:col-span-2 lg:grid-rows-[auto_auto_1fr] 2xl:grid-cols-2 2xl:grid-rows-[auto_1fr]">
               <section className={card}>
                 <h2 className="mb-2 text-base font-bold text-[#0F172A]">Contact details</h2>
                 <dl>
@@ -313,7 +313,7 @@ export default function CustomerProfilePage() {
               </section>
             </div>
 
-            <aside className="space-y-5">
+            <aside className="flex flex-col gap-5">
               <section className={card}>
                 <h2 className="mb-2 text-base font-bold text-[#0F172A]">Preferences</h2>
                 <dl>
@@ -321,7 +321,7 @@ export default function CustomerProfilePage() {
                 </dl>
               </section>
 
-              <section className={card}>
+                <section className={`${card} flex-1`}>
                 <div className="mb-2 flex items-center justify-between">
                   <h2 className="text-base font-bold text-[#0F172A]">Profile strength</h2>
                   <span className="text-sm font-semibold text-[#B45309]">{percent}%</span>
