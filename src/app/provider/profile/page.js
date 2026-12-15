@@ -166,9 +166,23 @@ export default function ProviderProfilePage() {
             <dl>
               <Row label="Experience" value={`${p.years_of_experience} ${p.years_of_experience === 1 ? "year" : "years"}`} />
               <Row label="Service area" value={[p.area, p.district, p.city].filter(Boolean).join(", ")} />
+              <Row label="Provider type" value={isBusiness ? "Business" : "Individual"} />
             </dl>
-            <h3 className="mb-1 mt-4 text-sm font-semibold text-[#0F172A]">About</h3>
-            <p className="whitespace-pre-line text-sm text-[#334155]">{p.bio || "Not provided"}</p>
+            <h3 className="mb-2 mt-4 text-sm font-semibold text-[#0F172A]">Service categories</h3>
+            {categories.length === 0 ? (
+              <p className="text-sm text-[#64748B]">No categories selected. <Link href="/provider/profile/edit" className="font-semibold underline">Add one</Link></p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {categories.map((c) => (
+                  <span key={c.id} className="rounded-full bg-[#FFEDD5] px-3 py-1 text-xs font-semibold text-[#B45309]">{c.name}</span>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className={`${card} 2xl:col-span-2`}>
+            <h2 className="mb-2 text-base font-bold text-[#0F172A]">About</h2>
+            <p className="whitespace-pre-line break-words text-sm text-[#334155]">{p.bio || "Not provided"}</p>
           </section>
         </div>
 
@@ -188,19 +202,6 @@ export default function ProviderProfilePage() {
             <Link href="/provider/profile/verification" className="mt-3 inline-block text-sm font-semibold text-[#EA580C] underline">
               {p.verification_status === "Not Submitted" || p.verification_status === "Rejected" ? "Submit documents" : "View submission"}
             </Link>
-          </section>
-
-          <section className={card}>
-            <h2 className="mb-3 text-base font-bold text-[#0F172A]">Service categories</h2>
-            {categories.length === 0 ? (
-              <p className="text-sm text-[#64748B]">No categories selected. <Link href="/provider/profile/edit" className="font-semibold underline">Add one</Link></p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {categories.map((c) => (
-                  <span key={c.id} className="rounded-full bg-[#FFEDD5] px-3 py-1 text-xs font-semibold text-[#B45309]">{c.name}</span>
-                ))}
-              </div>
-            )}
           </section>
 
           <section className={card}>
