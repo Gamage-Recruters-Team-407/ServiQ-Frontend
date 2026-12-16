@@ -239,8 +239,7 @@ export default function AdminBookingsPage() {
   const firstRow = (currentPage - 1) * PAGE_SIZE + 1; // e.g. page 2 -> starts at row 11
 
   return (
-    // pb-16 = space at the bottom so the fixed footer does not cover the content
-    <div className="space-y-5 pb-16">
+    <div className="space-y-5">
       {/* Header */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>

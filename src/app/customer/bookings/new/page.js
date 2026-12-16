@@ -229,7 +229,7 @@ function CreateBookingForm() {
   // No service/provider in the URL
   if (!serviceId || !providerId) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4 pb-16">
+      <div className="mx-auto max-w-3xl space-y-4">
         {backLink}
         <StateMessage
           type="error"
@@ -244,7 +244,7 @@ function CreateBookingForm() {
   if (created) {
     const newId = getBookingId(created);
     return (
-      <div className="mx-auto max-w-3xl space-y-4 pb-16">
+      <div className="mx-auto max-w-3xl space-y-4">
         {backLink}
         <section className="rounded-2xl border border-[#15803D]/30 bg-white p-6 text-center shadow-sm">
           <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-green-50 text-[#15803D]">
@@ -303,7 +303,7 @@ function CreateBookingForm() {
 
   // Booking form
   return (
-    <div className="pb-16">
+    <div>
       {backLink}
 
       <header className="mt-3">

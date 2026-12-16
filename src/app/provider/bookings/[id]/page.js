@@ -171,7 +171,7 @@ export default function ProviderBookingDetailsPage() {
 
   if (loading) {
     return (
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4">
         {backLink}
         <StateMessage type="loading" title="Loading booking..." />
       </div>
@@ -180,7 +180,7 @@ export default function ProviderBookingDetailsPage() {
 
   if (notFound) {
     return (
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4">
         {backLink}
         <StateMessage
           type="empty"
@@ -193,7 +193,7 @@ export default function ProviderBookingDetailsPage() {
 
   if (error || !booking) {
     return (
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4">
         {backLink}
         <StateMessage type="error" message={error || "This booking could not be found."} onRetry={() => loadBooking()} />
       </div>
@@ -211,7 +211,7 @@ export default function ProviderBookingDetailsPage() {
     : null;
 
   return (
-    <div className="pb-16">
+    <div>
       {backLink}
 
       {/* Header */}
