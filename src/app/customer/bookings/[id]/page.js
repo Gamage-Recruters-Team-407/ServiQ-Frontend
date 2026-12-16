@@ -5,7 +5,8 @@
  * -------------------------------------------------------
  * One booking of the logged-in customer.
  * Left: reason box (if cancelled/rejected), summary, location (view or edit form), status history.
- * Right: Actions (Modify / Reschedule / Cancel) + links to other modules
+ * Right: Actions (Modify / Cancel) + links to other modules
+ *        (Reschedule was removed on Dec 16: no Scheduling page/route in this release)
  *        (Pay now -> Dev10 payment, Message to provider -> Dev9 chat).
  * Buttons only show when the backend allows them (allowed_actions / can_modify).
  * Data: bookingService.getBookingById / updateBooking / cancelBooking
@@ -411,16 +412,6 @@ export default function CustomerBookingDetailsPage() {
                     className="rounded-xl bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
                   >
                     Modify details
-                  </button>
-                )}
-                {canModify && (
-                  <button
-                    type="button"
-                    disabled
-                    title="Rescheduling is handled by the Scheduling module"
-                    className="cursor-not-allowed rounded-xl border border-[#E2E8F0] px-4 py-2 text-sm font-semibold text-[#64748B] opacity-70"
-                  >
-                    Reschedule (coming soon)
                   </button>
                 )}
                 {canCancel && (

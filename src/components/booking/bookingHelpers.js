@@ -84,7 +84,7 @@ const ERROR_MESSAGES = {
   BOOKING_NOT_FOUND: "This booking could not be found.",
   INVALID_STATUS_TRANSITION: "This action is not allowed for the booking's current status.",
   NOT_MODIFIABLE: "This booking can no longer be changed.",
-  USE_RESCHEDULE: "To change the date or time, please use Reschedule.",
+  USE_RESCHEDULE: "The date and time can't be changed here. Please cancel this booking and make a new one.",
   SLOT_UNAVAILABLE: "The provider is not available for that time. Please choose another time.",
   REASON_REQUIRED: "Please give a reason (at least 3 characters).",
   INVALID_SLOT: "Please choose a valid date and time.",
