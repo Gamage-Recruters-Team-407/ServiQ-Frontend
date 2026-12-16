@@ -358,62 +358,6 @@ export default function AdminCategoriesAndServicesPage() {
         </div>
       )}
 
-      {/* Category KPI Cards (Dev 04) */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
-          <div className="rounded-lg bg-[#FFF7ED] p-2.5 text-[#F97316]">
-            <Layers className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#EA580C]">
-              Admin Console &rsaquo; Service Management
-            </p>
-            <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">
-              Service Categories &amp; <span className="text-[#F97316]">Oversight</span>
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => Promise.all([loadAll(), refreshAllCategories()])}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] transition hover:bg-[#FFF7ED] disabled:opacity-60"
-            >
-              <RefreshCw className={`h-4 w-4 text-[#F97316] ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
-            <Link
-              href="/admin/services"
-              className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              Manage Services
-            </Link>
-            <Link
-              href="/admin/categories/new"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
-            >
-              <Plus className="h-4 w-4" />
-              Add Category
-            </Link>
-          </div>
-        </div>
-
-        {toast && (
-          <div className="rounded-xl border border-[#BBF7D0] bg-[#DCFCE7] px-4 py-2.5 text-sm font-medium text-[#15803D]">
-            {toast}
-          </div>
-        )}
-
-        {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]"
-          >
-            {error}
-          </div>
-        )}
-
         {/* Category KPI Cards (Dev 04) */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
