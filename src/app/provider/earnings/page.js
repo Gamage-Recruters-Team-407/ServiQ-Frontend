@@ -12,7 +12,7 @@ import {
   ChevronRight,
   RefreshCw,
   AlertCircle,
-  Info
+  SlidersHorizontal
 } from "lucide-react";
 import { earningsService } from "@/services/earningsService";
 import { formatCurrency, formatDate } from "@/utils/formatters";
@@ -27,6 +27,12 @@ const PERIOD_OPTIONS = [
   { key: "custom", label: "Custom", hasIcon: true }
 ];
 
+const SIMULATE_VIEWS = [
+  { key: "normal", label: "Normal Active View" },
+  { key: "empty", label: "Preview Empty State" },
+  { key: "error", label: "Preview Network Error" }
+];
+
 export default function ProviderEarningsDashboardPage() {
   const [period, setPeriod] = useState("30d");
   const [customFrom, setCustomFrom] = useState("");
@@ -34,6 +40,7 @@ export default function ProviderEarningsDashboardPage() {
   const [rangeError, setRangeError] = useState("");
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState("");
+  const [viewMode, setViewMode] = useState("normal");
 
   // The request that should be shown. A new object = a new fetch (also used by Refresh).
   const [query, setQuery] = useState({ period: "30d", from: "", to: "" });
@@ -85,10 +92,21 @@ export default function ProviderEarningsDashboardPage() {
   };
 
   const currency = summary?.currency || "LKR";
-  const lifetime = summary?.lifetime || {};
-  const periodSummary = summary?.period_summary || {};
-  const recent = summary?.recent_transactions || [];
-  const chartSeries = summary?.chart_series || [];
+  const isSimulatedEmpty = viewMode === "empty";
+  const isSimulatedError = viewMode === "error";
+  const lifetime = isSimulatedEmpty ? {} : summary?.lifetime || {};
+  const periodSummary = isSimulatedEmpty ? {} : summary?.period_summary || {};
+  const recent = isSimulatedEmpty ? [] : summary?.recent_transactions || [];
+  const chartSeries = isSimulatedEmpty ? [] : summary?.chart_series || [];
+  const effectiveError = isSimulatedError
+    ? "Network connection lost while syncing your earnings ledger. Please retry."
+    : error;
+  const statusCounts = lifetime.status_counts || {};
+  const escrowJobsCount =
+    (statusCounts.Pending || 0) +
+    (statusCounts.Calculated || 0) +
+    (statusCounts.Confirmed || 0) +
+    (statusCounts["On Hold"] || 0);
   const providerBadgeId = summary?.provider_id
     ? `#PRV-${String(summary.provider_id).slice(-4).toUpperCase()}`
     : "#PRV-0000";
@@ -208,29 +226,45 @@ export default function ProviderEarningsDashboardPage() {
       )}
 
       {/* Error Banner */}
-      {error && (
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-base">
-          <AlertCircle className="w-6 h-6 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">Failed to load earnings data</p>
-            <p className="text-sm mt-0.5 opacity-90">{error}</p>
+      {effectiveError && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-sm">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Failed to load earnings data</p>
+              <p className="mt-0.5 opacity-90">{effectiveError}</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode("normal");
+              setQuery((q) => ({ ...q }));
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#FECACA] text-[#DC2626] hover:bg-[#FEE2E2] font-bold text-xs transition-colors cursor-pointer self-start sm:self-center shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </button>
         </div>
       )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <EarningsKpiCard
-          title="Total Recorded Earnings"
+          title="Total Earnings"
           value={
             loading
               ? "Loading..."
               : formatCurrency(lifetime.total_earnings || 0, currency)
           }
-          subtitle={`${lifetime.total_transactions || 0} recorded • Paid out: ${formatCurrency(
-            lifetime.paid_out_total || 0,
-            currency
-          )}`}
+          footerLeft={
+            <span className="inline-flex items-center gap-1 font-semibold text-[#15803D] truncate">
+              <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+              Paid out: {formatCurrency(lifetime.paid_out_total || 0, currency)}
+            </span>
+          }
+          footerRight={`${lifetime.total_transactions || 0} jobs`}
           icon={TrendingUp}
           accent="orange"
           valueColor="#0F172A"
@@ -242,14 +276,19 @@ export default function ProviderEarningsDashboardPage() {
               ? "Loading..."
               : formatCurrency(lifetime.available_balance || 0, currency)
           }
-          subtitle="Eligible for payout request"
+          footerLeft={
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D]">
+              <span className="w-2 h-2 rounded-full bg-[#15803D] shrink-0" />
+              Instant transfer eligible
+            </span>
+          }
+          footerRight="Payout ready"
           icon={Wallet}
           accent="green"
           valueColor="#15803D"
-          badge="Payout-Eligible"
         />
         <EarningsKpiCard
-          title="Pending & On Hold"
+          title="Pending Earnings"
           value={
             loading
               ? "Loading..."
@@ -258,14 +297,16 @@ export default function ProviderEarningsDashboardPage() {
                   currency
                 )
           }
-          subtitle={
-            (lifetime.on_hold_earnings || 0) > 0
-              ? `Includes ${formatCurrency(lifetime.on_hold_earnings, currency)} on hold`
-              : "Not yet eligible for payout"
+          footerLeft={
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#EA580C]">
+              <span className="w-2 h-2 rounded-full bg-[#F97316] shrink-0" />
+              {escrowJobsCount} {escrowJobsCount === 1 ? "job" : "jobs"} in escrow
+            </span>
           }
+          footerRight="Clears in 24-48h"
           icon={Clock}
           accent="amber"
-          valueColor="#B45309"
+          valueColor="#0F172A"
         />
         <EarningsKpiCard
           title="Commission Deducted"
@@ -274,44 +315,42 @@ export default function ProviderEarningsDashboardPage() {
               ? "Loading..."
               : formatCurrency(lifetime.total_commission || 0, currency)
           }
-          subtitle={
-            Number(lifetime.total_adjustments || 0) !== 0
-              ? `${periodSummary.effective_commission_rate || 0}% fee • Adj: ${formatCurrency(
-                  lifetime.total_adjustments,
-                  currency
-                )}`
-              : `${periodSummary.effective_commission_rate || 0}% marketplace fee • Auto-debited`
+          footerLeft={
+            <span className="font-semibold text-[#475569]">
+              {periodSummary.effective_commission_rate || 0}% marketplace fee
+            </span>
           }
+          footerRight="Auto-debited"
           icon={Percent}
           accent="slate"
-          valueColor="#0F172A"
+          valueColor="#475569"
         />
       </div>
 
-      {/* Formula Logic Strip */}
-      <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl px-5 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div className="flex items-center gap-2.5 text-sm text-[#0F172A]">
-          <span className="w-6 h-6 rounded-lg bg-[#FFEDD5] text-[#F97316] flex items-center justify-center shrink-0">
-            <Info className="w-4 h-4" />
-          </span>
-          <span>
-            <strong className="font-bold">Formula Logic:</strong>{" "}
-            <span className="text-[#64748B]">
-              Gross Transaction Amount − Marketplace Commission (+ Approved Adjustments) = Net Provider Earnings
-            </span>
-          </span>
+      {/* Simulate Ledger View Bar */}
+      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
+          <SlidersHorizontal className="w-4 h-4 text-[#F97316]" />
+          <span>Simulate Ledger View:</span>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="px-2.5 py-1 rounded-lg bg-[#FFF7ED] border border-[#FDBA74]/50 text-[#0F172A] font-semibold">
-            Period Gross: {formatCurrency(periodSummary.gross_amount || 0, currency)}
-          </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] font-semibold">
-            Commission ({periodSummary.effective_commission_rate || 0}%): −
-            {formatCurrency(periodSummary.commission_amount || 0, currency)}
-          </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] font-bold">
-            Period Net: {formatCurrency(periodSummary.net_earnings || 0, currency)}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {SIMULATE_VIEWS.map((opt) => {
+            const active = viewMode === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setViewMode(opt.key)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  active
+                    ? "bg-[#FFFFFF] text-[#F97316] shadow-xs border border-[#E2E8F0]"
+                    : "text-[#64748B] hover:text-[#0F172A] hover:bg-[#FFFFFF]/70"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
