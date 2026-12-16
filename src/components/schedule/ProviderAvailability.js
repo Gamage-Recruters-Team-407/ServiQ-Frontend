@@ -3,7 +3,9 @@
 // Location: components/customer/ProviderAvailability.js
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { scheduleService } from "@/services/scheduleService";
+import { serviceService } from "@/services/serviceService";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -37,7 +39,8 @@ const fmt = (min) => {
 };
 const longDate = (k, o) => fromKey(k).toLocaleDateString("en-US", o);
 
-export default function ProviderAvailability({ providerId, onClose }) {
+export default function ProviderAvailability({ providerId, bookingProviderId, onClose }) {
+  const router = useRouter();
   const [now, setNow] = useState(null); // set on the client only
   const [month, setMonth] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -45,6 +48,9 @@ export default function ProviderAvailability({ providerId, onClose }) {
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [serviceId, setServiceId] = useState("");
+  const [serviceLoading, setServiceLoading] = useState(true);
+  const [serviceError, setServiceError] = useState("");
 
   const [notice, setNotice] = useState("");
 
@@ -71,6 +77,50 @@ export default function ProviderAvailability({ providerId, onClose }) {
   useEffect(() => {
     if (providerId) load();
   }, [providerId, load]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadService() {
+      if (!bookingProviderId) {
+        if (active) setServiceLoading(false);
+        return;
+      }
+
+      try {
+        setServiceLoading(true);
+        setServiceError("");
+        const res = await serviceService.getProviderServices(bookingProviderId);
+        const data = res?.data;
+        const services = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.items)
+            ? data.items
+            : Array.isArray(data?.services)
+              ? data.services
+              : [];
+        const first = services.find((item) =>
+          item?.id || item?._id || item?.service_id
+        );
+        if (active) {
+          setServiceId(
+            String(first?.id || first?._id || first?.service_id || "")
+          );
+        }
+      } catch (err) {
+        if (active) {
+          setServiceError(err.message || "Unable to load provider services.");
+        }
+      } finally {
+        if (active) setServiceLoading(false);
+      }
+    }
+
+    loadService();
+    return () => {
+      active = false;
+    };
+  }, [bookingProviderId]);
 
   useEffect(() => {
     if (!notice) return;
@@ -102,8 +152,12 @@ export default function ProviderAvailability({ providerId, onClose }) {
     setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
 
   const handleContinue = () => {
-    if (!canContinue) return;
-    setNotice("Booking step is not connected yet — this is the customer view only.");
+    if (!canContinue || !bookingProviderId || !serviceId) return;
+    const params = new URLSearchParams({
+      provider_id: String(bookingProviderId),
+      service_id: String(serviceId),
+    });
+    router.push(`/customer/bookings/new?${params.toString()}`);
   };
 
   return (
@@ -283,9 +337,14 @@ export default function ProviderAvailability({ providerId, onClose }) {
                 <dd className="font-semibold">{longDate(selected, { weekday: "short", month: "short", day: "numeric" })}</dd>
               </div>
             </dl>
+            {(serviceLoading || serviceError) && (
+              <p className="mt-3 text-xs text-[#708090]">
+                {serviceLoading ? "Loading available services…" : serviceError}
+              </p>
+            )}
             <button
               type="button"
-              disabled={!canContinue}
+              disabled={!canContinue || serviceLoading || !serviceId}
               onClick={handleContinue}
               className="mt-4 w-full rounded-xl bg-[#b45605] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#e7730b]/25 transition hover:bg-[#e7730b] disabled:cursor-not-allowed disabled:opacity-50"
             >
