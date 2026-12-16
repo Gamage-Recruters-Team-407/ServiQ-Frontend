@@ -323,7 +323,7 @@ export default function MessagingWorkspace({
         </div>
       </header>
 
-      <div className="grid min-h-[620px] gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
+      <div className="grid min-h-[620px] gap-5 lg:min-h-[600px] lg:grid-cols-[330px_minmax(0,1fr)]">
         <aside className="flex min-h-[440px] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
             <div>
@@ -510,7 +510,7 @@ export default function MessagingWorkspace({
               onReactMessage={handleReactToMessage}
             />
           ) : (
-            <div className="flex min-h-[480px] flex-col items-center justify-center rounded-2xl border border-[#CBD5E1] bg-white px-6 text-center shadow-sm">
+            <div className="flex min-h-[480px] flex-col items-center justify-center rounded-2xl border border-[#CBD5E1] bg-white px-6 text-center shadow-sm lg:h-full">
               <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFF7ED] text-[#F97316]">
                 <MessageCircle className="h-7 w-7" aria-hidden="true" />
               </span>

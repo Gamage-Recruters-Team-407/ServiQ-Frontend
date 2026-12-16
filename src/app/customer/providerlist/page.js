@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { getCustomerProviderList } from "@/services/publicProviderService";
@@ -8,6 +8,22 @@ import { assetUrl } from "@/services/providerService";
 import ProviderAvailability from "@/components/schedule/ProviderAvailability";
 import AISearchPanel from "@/components/ai/AISearchPanel";
 import { BriefcaseBusiness } from "lucide-react";
+
+const MAX_COMPARE = 3;
+
+// Cards per page for each screen width (same breakpoints as the card grid)
+function getPageSize() {
+  if (window.innerWidth >= 1536) return 8; // 4 columns x 2 rows
+  if (window.innerWidth >= 1280) return 9; // 3 columns x 3 rows
+  if (window.innerWidth >= 768) return 6;  // 2 columns x 3 rows
+  return 4;                                // phone: 1 column x 4 rows
+}
+
+function subscribeToResize(callback) {
+  window.addEventListener("resize", callback);
+  return () => window.removeEventListener("resize", callback);
+}
+
 export default function CustomerProvidersPage() {
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,10 +32,11 @@ export default function CustomerProvidersPage() {
   const [aiSearchResults, setAiSearchResults] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [compareIds, setCompareIds] = useState([]);
-  const MAX_COMPARE = 3;
+  const [page, setPage] = useState(1);
   const panelRef = useRef(null);
-
-
+  const gridRef = useRef(null);
+  // Updates when the window is resized (8 is used during server rendering)
+  const pageSize = useSyncExternalStore(subscribeToResize, getPageSize, () => 8);
 
   const [reloadVersion, setReloadVersion] = useState(0);
 
@@ -64,6 +81,7 @@ export default function CustomerProvidersPage() {
   function handleAISearchResults(results) {
     setAiSearchResults(results);
     setQuery("");
+    setPage(1);
     if (results !== null) {
       setSelectedId(null);
       setCompareIds([]);
@@ -74,6 +92,7 @@ export default function CustomerProvidersPage() {
     setQuery(value);
     setAiSearchResults(null);
     setSelectedId(null);
+    setPage(1);
   }
 
   const visible = useMemo(() => {
@@ -150,6 +169,19 @@ export default function CustomerProvidersPage() {
   // The opened provider goes on top; all others move below it
   const selectedProvider = providers.find((p) => p.provider_id === selectedId);
   const others = visible.filter((p) => p.provider_id !== selectedId);
+
+  // Pagination: show only the cards of the current page
+  const totalPages = Math.max(1, Math.ceil(others.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageProviders = others.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  const goToPage = (number) => {
+    setPage(number);
+    gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const toggleComparison = (id) => {
     const providerId = String(id);
@@ -433,6 +465,7 @@ export default function CustomerProvidersPage() {
               Showing{" "}
               <span className="font-bold text-[#27313c]">{visible.length}</span>{" "}
               of {providers.length} providers
+              {totalPages > 1 && ` · Page ${currentPage} of ${totalPages}`}
             </p>
           )}
 
@@ -500,6 +533,7 @@ export default function CustomerProvidersPage() {
                   onClick={() => {
                     setQuery("");
                     setAiSearchResults(null);
+                    setPage(1);
                   }}
                   className="mt-6 rounded-xl border border-[#e7730b] bg-[#fff3e8] px-5 py-2.5 text-sm font-semibold text-[#b45605] transition hover:bg-[#e7730b] hover:text-white"
                 >
@@ -509,10 +543,53 @@ export default function CustomerProvidersPage() {
             </div>
           )}
 
-          {/* Provider cards */}
+          {/* Provider cards + page buttons */}
           {!loading && others.length > 0 && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {others.map(renderCard)}
+            <div ref={gridRef} className="scroll-mt-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {pageProviders.map(renderCard)}
+              </div>
+
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Provider pages"
+                  className="mt-8 flex flex-wrap items-center justify-center gap-2 pb-6"
+                >
+                  <button
+                    type="button"
+                    onClick={() => goToPage(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className="rounded-lg border border-[#e1e6ec] bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((number) => (
+                    <button
+                      key={number}
+                      type="button"
+                      onClick={() => goToPage(number)}
+                      aria-current={number === currentPage ? "page" : undefined}
+                      className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-bold ${
+                        number === currentPage
+                          ? "border-[#e7730b] bg-[#e7730b] text-white"
+                          : "border-[#e1e6ec] bg-white text-[#27313c] hover:bg-[#fff3e8]"
+                      }`}
+                    >
+                      {number}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => goToPage(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className="rounded-lg border border-[#e1e6ec] bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
             </div>
           )}
         </main>
