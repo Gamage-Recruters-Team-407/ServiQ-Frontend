@@ -27,6 +27,13 @@ const PAYOUT_CARDS = [
   { status: PAYOUT_STATUSES.REQUIRES_REVIEW, icon: AlertTriangle }
 ];
 const INVESTIGATION_STATUSES = [PAYOUT_STATUSES.FAILED, PAYOUT_STATUSES.REQUIRES_REVIEW];
+const UNCONFIRMED_PAYOUT_STATUSES = [
+  PAYOUT_STATUSES.PENDING,
+  PAYOUT_STATUSES.AWAITING_APPROVAL,
+  PAYOUT_STATUSES.APPROVED,
+  PAYOUT_STATUSES.PROCESSING,
+  PAYOUT_STATUSES.REJECTED
+];
 const STATUS_STYLES = {
   payouts: {
     [PAYOUT_STATUSES.AWAITING_APPROVAL]: "bg-[#FFEDD5] text-[#9A3412]",
@@ -73,6 +80,9 @@ function StatusBadge({ kind, value, label }) {
 
 function EarningsStatusBadge({ earning }) {
   const status = earning.earnings_status;
+  if (status === EARNINGS_STATUSES.PAID_OUT && UNCONFIRMED_PAYOUT_STATUSES.includes(earning.linked_payout?.status)) {
+    return <StatusBadge kind="payouts" value={PAYOUT_STATUSES.REQUIRES_REVIEW} label="Paid Out status needs review" />;
+  }
   if (status !== EARNINGS_STATUSES.AVAILABLE) {
     return <StatusBadge kind="earnings" value={status} />;
   }
@@ -215,7 +225,10 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
         method: "POST",
         body: { action: decision, ...(trimmedReason && { reason: trimmedReason }) }
       });
-      setNotice(REVIEW_ACTIONS[decision].success);
+      const releasedCount = data.released_earnings_count;
+      setNotice(decision === "reject" && releasedCount > 0
+        ? `Payout request rejected. ${releasedCount} linked earning${releasedCount === 1 ? "" : "s"} released.`
+        : REVIEW_ACTIONS[decision].success);
       setDecision("");
       setReason("");
       setRecord((current) => ({
@@ -303,7 +316,9 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
                   ["Requested amount", formatMoney(record.payout_amount, record.currency)],
                   ["Eligible linked earnings", formatMoney(eligibility.eligibleLinkedTotal, record.currency)],
                   ["Payout destination", eligibility.destinationConfigured ? "Configured" : "Missing"],
-                  ...(eligibility.shortfall > 0 ? [["Shortfall", formatMoney(eligibility.shortfall, record.currency)]] : [])
+                  ["Provider account", eligibility.providerAccountStatus || "Unavailable"],
+                  ...(eligibility.shortfall > 0 ? [["Shortfall", formatMoney(eligibility.shortfall, record.currency)]] : []),
+                  ...(eligibility.excess > 0 ? [["Excess linked amount", formatMoney(eligibility.excess, record.currency)]] : [])
                 ].map(([label, value]) => (
                   <div key={label}><dt className="font-semibold text-[#0F172A]">{label}</dt><dd>{value}</dd></div>
                 ))}
@@ -358,7 +373,7 @@ function FinanceDetails({ kind, id, onClose, onReviewed, onOpenPayout }) {
         </section>
         <section aria-labelledby="payout-linked-earnings" className="min-w-0 space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
           <h2 id="payout-linked-earnings" className="font-semibold text-[#0F172A]">Linked earnings</h2>
-          {record && <LinkedEarnings payoutId={id} payoutStatus={record.payout_status} />}
+          {record && <LinkedEarnings key={record.payout_status === PAYOUT_STATUSES.REJECTED ? "rejected" : "linked"} payoutId={id} payoutStatus={record.payout_status} />}
         </section>
       </div>
     );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { payoutService } from "@/services/payoutService";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 
@@ -622,10 +622,11 @@ export default function ProviderPayoutsPage() {
   const [activeView, setActiveView] = useState("dashboard");
   const [months, setMonths] = useState(6);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [dashboardData, setDashboardData] = useState(null);
 
   const [payoutAmount, setPayoutAmount] = useState("");
-  const [payoutMethod, setPayoutMethod] = useState("Configured payout method");
+  const [payoutMethod, setPayoutMethod] = useState("Bank Transfer");
   const [destinationRef, setDestinationRef] = useState("");
   const [destinationLabel, setDestinationLabel] = useState("");
   const [feeNote, setFeeNote] = useState("Calculated according to payout policy");
@@ -649,31 +650,27 @@ export default function ProviderPayoutsPage() {
 
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const loadVersion = useRef(0);
 
-  const loadAll = async (selectedMonths = months) => {
+  const loadAll = useCallback(async (selectedMonths) => {
+    const version = ++loadVersion.current;
     setLoading(true);
+    setLoadError("");
     try {
-      const dashValue =
-        typeof payoutService?.getDashboard === "function"
-          ? await payoutService.getDashboard(selectedMonths).catch(() => null)
-          : null;
-
-      const histValue =
-        typeof payoutService?.getPayoutHistory === "function"
-          ? await payoutService.getPayoutHistory(dashValue?.providerId).catch(() => null)
-          : null;
+      const [{ data: dashValue }, { data: histValue }] = await Promise.all([
+        payoutService.getDashboard(selectedMonths),
+        payoutService.getPayoutHistory()
+      ]);
+      if (version !== loadVersion.current) return;
 
       if (dashValue) {
         setDashboardData(dashValue);
         if (dashValue?.summary?.availableForPayout !== undefined) {
           setPayoutAmount(formatAmountInput(dashValue.summary.availableForPayout));
         }
-        if (dashValue?.destination?.reference) {
-          setDestinationRef(dashValue.destination.reference);
-        }
-        if (dashValue?.destination?.label) {
-          setDestinationLabel(dashValue.destination.label);
-        }
+        setDestinationRef(dashValue.destination?.reference || "");
+        setDestinationLabel(dashValue.destination?.label || "");
         if (dashValue?.policy?.feeLabel) {
           setFeeNote(dashValue.policy.feeLabel);
         }
@@ -686,15 +683,24 @@ export default function ProviderPayoutsPage() {
       setAllHistoryItems(normalized.items);
       setHistoryData(normalized);
       setCurrentPage(1);
+    } catch (err) {
+      if (version !== loadVersion.current) return;
+      setDashboardData(null);
+      setAllHistoryItems([]);
+      setHistoryData({ items: [], summary: EMPTY_HISTORY_SUMMARY });
+      setLoadError(err.message || "Could not load payout information.");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadAll(months);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [months]);
+    const timer = setTimeout(() => { void loadAll(months); }, 0);
+    return () => {
+      clearTimeout(timer);
+      loadVersion.current += 1;
+    };
+  }, [loadAll, months]);
 
   const handleApplyHistoryFilters = () => {
     const query = searchQuery.trim().toLowerCase();
@@ -754,21 +760,16 @@ export default function ProviderPayoutsPage() {
           ) || null;
 
     setActiveView("details");
+    setSelectedDetail(null);
+    setDetailError("");
     setLoadingDetail(true);
 
     try {
       const detailId = fallbackRow?._id || fallbackRow?.payout_reference || payoutOrId;
-      const apiDetail =
-        typeof payoutService?.getPayoutDetails === "function" && detailId
-          ? await payoutService.getPayoutDetails(detailId).catch(() => null)
-          : null;
-
-      const resolvedPayout = apiDetail?.payout || apiDetail || fallbackRow;
-      setSelectedDetail({
-        payout: resolvedPayout,
-        relatedEarnings: apiDetail?.relatedEarnings || resolvedPayout?.relatedEarnings || [],
-        timeline: apiDetail?.timeline || resolvedPayout?.timeline || []
-      });
+      const { data } = await payoutService.getPayoutById(detailId);
+      setSelectedDetail(data);
+    } catch (err) {
+      setDetailError(err.message || "Could not load payout details.");
     } finally {
       setLoadingDetail(false);
     }
@@ -794,8 +795,8 @@ export default function ProviderPayoutsPage() {
     if (minAmount > 0 && numericAmount < minAmount) {
       return `Minimum payout amount is ${formatCurrency(minAmount, currencyCode)}.`;
     }
-    if (numericAmount > availableBalance) {
-      return "Requested amount exceeds the available eligible balance.";
+    if (numericAmount !== availableBalance) {
+      return "Request the full available balance.";
     }
     return null;
   }, [isEligible, dashboardData, cleanedAmountStr, numericAmount, minAmount, availableBalance, currencyCode]);
@@ -820,17 +821,11 @@ export default function ProviderPayoutsPage() {
       return;
     }
 
-    if (typeof payoutService?.requestPayout !== "function") {
-      setSubmitError("Payout request service is unavailable.");
-      return;
-    }
-
     setSubmitting(true);
     try {
       const created = await payoutService.requestPayout({
         payout_amount: numericAmount,
         payout_method: payoutMethod,
-        destination_ref: destinationRef,
         currency: currencyCode
       });
 
@@ -845,6 +840,10 @@ export default function ProviderPayoutsPage() {
       setActiveView("history");
     } catch (err) {
       setSubmitError(err?.message || "Failed to submit payout request.");
+      if (err.code === "PAYOUT_BALANCE_CHANGED") {
+        setReviewStep(false);
+        await loadAll(months);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -957,6 +956,7 @@ export default function ProviderPayoutsPage() {
 
   return (
     <div style={{ backgroundColor: "#FFF8EE", minHeight: "100%", padding: "4px 24px 24px", color: "#1E293B" }}>
+      {loadError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{loadError}</p>}
       {submitMessage && (
         <div
           style={{
@@ -1762,11 +1762,7 @@ export default function ProviderPayoutsPage() {
                         type="text"
                         placeholder="0.00"
                         value={payoutAmount}
-                        onChange={(e) => {
-                          setPayoutAmount(e.target.value);
-                          setReviewStep(false);
-                          setSubmitError(null);
-                        }}
+                        readOnly
                         style={{
                           flex: 1,
                           border: "none",
@@ -1803,7 +1799,7 @@ export default function ProviderPayoutsPage() {
                       ⓘ Request amount must not exceed eligible earnings.
                     </div>
                     <div style={{ fontSize: "11px", color: "#EA580C", marginTop: "2px" }}>
-                      Amount editing is available only when partial payouts are approved.
+                      This request reserves the full available balance.
                     </div>
                   </div>
 
@@ -1909,7 +1905,6 @@ export default function ProviderPayoutsPage() {
                             color: "#1E293B"
                           }}
                         >
-                          <option value="Configured payout method">Configured payout method</option>
                           <option value="Bank Transfer">Bank Transfer</option>
                           <option value="Payment Service">Payment Service</option>
                           <option value="Manual Transfer">Manual Transfer</option>
@@ -2830,11 +2825,17 @@ export default function ProviderPayoutsPage() {
               Loading payout details...
             </div>
           ) : !detailPayout ? (
-            <div style={{ backgroundColor: "#FFFFFF", padding: "24px", borderRadius: "12px", border: "1px solid #E2E8F0", color: "#64748B" }}>
-              No payout details found.
+            <div role={detailError ? "alert" : undefined} style={{ backgroundColor: "#FFFFFF", padding: "24px", borderRadius: "12px", border: "1px solid #E2E8F0", color: "#64748B" }}>
+              {detailError || "No payout details found."}
             </div>
           ) : (
             <>
+              {detailPayout.payout_status === "Rejected" && (
+                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                  <p className="font-semibold">Rejection reason</p>
+                  <p className="mt-1 break-words whitespace-pre-wrap">{detailPayout.failure_reason || "No reason on file."}</p>
+                </div>
+              )}
               <div
                 style={{
                   backgroundColor: "#FFFFFF",
