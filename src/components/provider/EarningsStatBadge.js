@@ -10,10 +10,10 @@ const STATUS_STYLES = {
     dot: "#15803D"
   },
   "Paid Out": {
-    bg: "#ECFDF5",
-    text: "#15803D",
-    border: "#A7F3D0",
-    dot: "#15803D"
+    bg: "#F1F5F9",
+    text: "#475569",
+    border: "#CBD5E1",
+    dot: "#64748B"
   },
   Confirmed: {
     bg: "#FFF7ED",
@@ -28,10 +28,10 @@ const STATUS_STYLES = {
     dot: "#F97316"
   },
   Pending: {
-    bg: "#FFFBEB",
-    text: "#B45309",
-    border: "#FDE68A",
-    dot: "#B45309"
+    bg: "#FEF3C7",
+    text: "#78350F",
+    border: "#D97706",
+    dot: "#92400E"
   },
   "On Hold": {
     bg: "#FFFBEB",

@@ -11,16 +11,27 @@ import {
   Search,
   AlertCircle,
   BadgeCheck,
-  Receipt,
-  Wallet,
-  Percent,
-  TrendingUp
+  SlidersHorizontal,
+  RefreshCw
 } from "lucide-react";
-import EarningsKpiCard from "@/components/provider/EarningsKpiCard";
 import { earningsService } from "@/services/earningsService";
 import { EARNINGS_STATUSES } from "@/utils/constants";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import EarningsStatusBadge from "@/components/provider/EarningsStatBadge";
+
+const INTERACTIVE_STATES = [
+  { key: "normal", label: "Normal View" },
+  { key: "filtered-empty", label: "Filtered Empty State" },
+  { key: "global-empty", label: "Global Empty State" },
+  { key: "error", label: "Error State" }
+];
+
+function formatTimeOnly(dateVal) {
+  if (!dateVal) return "";
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+}
 
 export default function ProviderEarningsHistoryPage() {
   const [searchInput, setSearchInput] = useState("");
@@ -52,9 +63,11 @@ export default function ProviderEarningsHistoryPage() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [filterError, setFilterError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
+  const [previewState, setPreviewState] = useState("normal");
 
   // loading is derived: true until the current filters+page have been fetched
-  const requestKey = JSON.stringify([appliedFilters, page]);
+  const requestKey = JSON.stringify([appliedFilters, page, retryCount]);
   const [loadedKey, setLoadedKey] = useState(null);
   const loading = loadedKey !== requestKey;
 
@@ -108,9 +121,23 @@ export default function ProviderEarningsHistoryPage() {
     setToInput("");
     setStatusInput("");
     setFilterError("");
+    setPreviewState("normal");
     setPage(1);
     setAppliedFilters({ search: "", from: "", to: "", status: "" });
   };
+
+  const hasActiveFilters = Boolean(
+    appliedFilters.search || appliedFilters.from || appliedFilters.to || appliedFilters.status
+  );
+
+  const isPreviewFilteredEmpty = previewState === "filtered-empty";
+  const isPreviewGlobalEmpty = previewState === "global-empty";
+  const isPreviewError = previewState === "error";
+  const displayedItems =
+    previewState === "normal" ? items : [];
+  const effectiveError = isPreviewError
+    ? "Unable to reach the earnings service. Please check your connection and try again."
+    : error;
 
   const handleExportCsv = async () => {
     try {
@@ -185,46 +212,59 @@ export default function ProviderEarningsHistoryPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="flex items-start gap-3 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-base">
-          <AlertCircle className="w-6 h-6 shrink-0 mt-0.5" />
-          <span>{error}</span>
+      {/* Preview Interactive States Bar */}
+      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
+          <SlidersHorizontal className="w-4 h-4 text-[#F97316]" />
+          <span>Preview Interactive States:</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {INTERACTIVE_STATES.map((opt) => {
+            const active = previewState === opt.key;
+            const label =
+              opt.key === "normal"
+                ? `${opt.label} (${items.length} Records)`
+                : opt.label;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setPreviewState(opt.key)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  active
+                    ? "bg-[#F97316] text-[#FFFFFF] shadow-xs"
+                    : "bg-[#FFFFFF] text-[#475569] border border-[#E2E8F0] hover:bg-[#FFF7ED] hover:text-[#EA580C] hover:border-[#FDBA74]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {effectiveError && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-sm">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Unable to load earnings history</p>
+              <p className="opacity-90 mt-0.5">{effectiveError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPreviewState("normal");
+              setRetryCount((c) => c + 1);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#FECACA] text-[#DC2626] hover:bg-[#FEE2E2] font-bold text-xs transition-colors cursor-pointer self-start sm:self-center shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </button>
         </div>
       )}
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <EarningsKpiCard
-          title="Total Records"
-          value={meta.total}
-          subtitle="Matching current filters"
-          icon={Receipt}
-          accent="orange"
-        />
-        <EarningsKpiCard
-          title="Gross Amount"
-          value={formatCurrency(totals.gross_amount || 0, currency)}
-          subtitle="Paid by customers"
-          icon={Wallet}
-          accent="slate"
-        />
-        <EarningsKpiCard
-          title="Commission"
-          value={`−${formatCurrency(totals.commission_amount || 0, currency)}`}
-          subtitle="Marketplace fee deducted"
-          icon={Percent}
-          accent="amber"
-          valueColor="#DC2626"
-        />
-        <EarningsKpiCard
-          title="Net Earnings"
-          value={formatCurrency(totals.net_earnings || 0, currency)}
-          subtitle="Credited to you"
-          icon={TrendingUp}
-          accent="green"
-          valueColor="#15803D"
-        />
-      </div>
 
       {/* Transactions Card (Header + Filter Bar + Table + Pagination) */}
       <div className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl shadow-xs overflow-hidden">
@@ -238,34 +278,12 @@ export default function ProviderEarningsHistoryPage() {
               Showing {items.length} of {meta.total} records
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <span className="text-[#64748B]">
-              Gross:{" "}
-              <strong className="text-[#0F172A]">
-                {formatCurrency(totals.gross_amount || 0, currency)}
-              </strong>
-            </span>
-            <span className="text-[#64748B]">
-              Commission:{" "}
-              <strong className="text-[#DC2626]">
-                −{formatCurrency(totals.commission_amount || 0, currency)}
-              </strong>
-            </span>
-            {Number(totals.adjustment_amount || 0) !== 0 && (
-              <span className="text-[#64748B]">
-                Adjustments:{" "}
-                <strong className="text-[#B45309]">
-                  {totals.adjustment_amount > 0 ? "+" : ""}
-                  {formatCurrency(totals.adjustment_amount, currency)}
-                </strong>
-              </span>
-            )}
-            <span className="text-[#64748B]">
-              Net:{" "}
-              <strong className="text-[#15803D]">
-                {formatCurrency(totals.net_earnings || 0, currency)}
-              </strong>
-            </span>
+          <div className="text-xs sm:text-sm font-semibold text-[#475569]">
+            Standard Fee:{" "}
+            {totals.gross_amount > 0
+              ? `${Number(((totals.commission_amount / totals.gross_amount) * 100).toFixed(1))}%`
+              : `${items[0]?.commission_rate ?? 10}%`}{" "}
+            ServiQ Guarantee
           </div>
         </div>
 
@@ -276,7 +294,7 @@ export default function ProviderEarningsHistoryPage() {
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-4">
-              <label className="block text-sm font-semibold text-[#64748B] mb-1">
+              <label className="block text-xs font-semibold text-[#64748B] mb-1">
                 Search by Booking ID
               </label>
               <div className="relative">
@@ -381,29 +399,82 @@ export default function ProviderEarningsHistoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0] text-sm">
-              {loading ? (
+              {loading && previewState === "normal" ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-[#64748B]">
                     Loading earnings history...
                   </td>
                 </tr>
-              ) : items.length === 0 ? (
+              ) : isPreviewError ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-[#64748B]">
-                    No earnings records match your current filters.
+                  <td colSpan={8} className="py-12 px-6 text-center">
+                    <div className="max-w-md mx-auto space-y-2.5">
+                      <AlertCircle className="w-8 h-8 text-[#DC2626] mx-auto" />
+                      <p className="text-base font-bold text-[#0F172A]">
+                        Failed to fetch earnings transactions
+                      </p>
+                      <p className="text-sm text-[#64748B]">
+                        We encountered a temporary error while loading your earnings ledger.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewState("normal");
+                          setRetryCount((c) => c + 1);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-[#FFFFFF] text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Try Again
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : displayedItems.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 px-6 text-center">
+                    <div className="max-w-md mx-auto space-y-2.5">
+                      <p className="text-base font-bold text-[#0F172A]">
+                        {isPreviewFilteredEmpty || (!isPreviewGlobalEmpty && hasActiveFilters)
+                          ? "No earnings records match your filters"
+                          : "No earnings recorded yet"}
+                      </p>
+                      <p className="text-sm text-[#64748B]">
+                        {isPreviewFilteredEmpty || (!isPreviewGlobalEmpty && hasActiveFilters)
+                          ? "Try adjusting your search query, date range, or status filter to see more results."
+                          : "Completed bookings with successful payments will automatically appear in your earnings history."}
+                      </p>
+                      {(isPreviewFilteredEmpty || (!isPreviewGlobalEmpty && hasActiveFilters)) && (
+                        <button
+                          type="button"
+                          onClick={handleReset}
+                          className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-[#FFFFFF] text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Clear All Filters
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (
-                items.map((item) => (
+                displayedItems.map((item) => (
                   <tr
                     key={item.id}
                     className="hover:bg-[#FFF7ED]/50 transition-colors"
                   >
-                    <td className="py-3.5 px-5 text-sm text-[#64748B] whitespace-nowrap">
-                      {formatDate(item.calculated_at)}
+                    <td className="py-3.5 px-5 whitespace-nowrap">
+                      <div className="text-sm font-medium text-[#0F172A]">
+                        {formatDate(item.calculated_at)}
+                      </div>
+                      {formatTimeOnly(item.calculated_at) && (
+                        <div className="text-xs text-[#64748B] mt-0.5">
+                          {formatTimeOnly(item.calculated_at)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#FFF7ED] border border-[#FDBA74]/60 text-sm font-semibold text-[#F97316]">
+                      <span className="inline-block px-2.5 py-1 rounded-md bg-[#FFF7ED] border border-[#FDBA74]/60 text-xs font-bold text-[#EA580C]">
                         {item.booking_reference || item.booking_id?.slice(-8)}
                       </span>
                       {item.earnings_reference && (
@@ -416,9 +487,13 @@ export default function ProviderEarningsHistoryPage() {
                       <div className="font-semibold text-[#0F172A]">
                         {item.service_name}
                       </div>
-                      <div className="text-sm text-[#64748B]">
-                        {item.customer_name}
-                        {item.category_name ? ` • ${item.category_name}` : ""}
+                      <div className="text-xs text-[#64748B] mt-0.5">
+                        Client: {item.customer_name}
+                        {item.service_location?.city
+                          ? ` • ${item.service_location.city}`
+                          : item.category_name
+                            ? ` • ${item.category_name}`
+                            : ""}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-right font-medium text-[#0F172A] whitespace-nowrap">
@@ -456,10 +531,10 @@ export default function ProviderEarningsHistoryPage() {
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
                       <Link
                         href={`/provider/earnings/${item.id}`}
-                        className="inline-flex items-center gap-1 text-sm font-bold text-[#F97316] hover:text-[#EA580C]"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F1F5F9] hover:bg-[#FFF7ED] border border-[#E2E8F0] hover:border-[#FDBA74] text-xs font-bold text-[#0F172A] hover:text-[#EA580C] transition-colors"
                       >
                         Details
-                        <ChevronRight className="w-4 h-4" />
+                        <ChevronRight className="w-3.5 h-3.5" />
                       </Link>
                     </td>
                   </tr>
