@@ -778,8 +778,8 @@ export default function ProviderPayoutsPage() {
   const availableBalance = Number(dashboardData?.summary?.availableForPayout ?? 0);
   const cleanedAmountStr = String(payoutAmount ?? "").replace(/,/g, "").trim();
   const numericAmount = Number(cleanedAmountStr);
-  const minAmount = Number(dashboardData?.eligibility?.minPayoutAmount ?? 0);
-  const isEligible = Boolean(dashboardData?.eligibility?.eligible ?? availableBalance > 0);
+  const minAmount = Number(dashboardData?.eligibility?.minPayoutAmount ?? 500);
+  const isEligible = Boolean(dashboardData?.eligibility?.eligible ?? availableBalance >= minAmount);
   const currencyCode = dashboardData?.summary?.currency || "LKR";
 
   const amountValidationError = useMemo(() => {
@@ -792,11 +792,15 @@ export default function ProviderPayoutsPage() {
     if (!cleanedAmountStr || Number.isNaN(numericAmount) || numericAmount <= 0) {
       return "Please enter a valid payout amount.";
     }
+    const cents = Math.round(numericAmount * 100);
+    if (!Number.isSafeInteger(cents) || numericAmount !== cents / 100) {
+      return "Enter an amount with up to two decimal places.";
+    }
     if (minAmount > 0 && numericAmount < minAmount) {
       return `Minimum payout amount is ${formatCurrency(minAmount, currencyCode)}.`;
     }
-    if (numericAmount !== availableBalance) {
-      return "Request the full available balance.";
+    if (numericAmount > availableBalance) {
+      return `Requested amount cannot exceed available balance (${formatCurrency(availableBalance, currencyCode)}).`;
     }
     return null;
   }, [isEligible, dashboardData, cleanedAmountStr, numericAmount, minAmount, availableBalance, currencyCode]);
@@ -1541,7 +1545,7 @@ export default function ProviderPayoutsPage() {
                 Request a Payout
               </h1>
               <p style={{ fontSize: "14px", color: "#64748B", margin: "4px 0 8px" }}>
-                Review your eligible earnings and submit a payout request.
+                Enter a full or partial amount from your eligible earnings and submit a payout request.
               </p>
               <div
                 style={{
@@ -1557,7 +1561,7 @@ export default function ProviderPayoutsPage() {
                 }}
               >
                 <span>ⓘ</span>
-                <span>Available when on-demand payouts are enabled</span>
+                <span>Full &amp; partial payouts supported (Min {formatCurrency(minAmount, currencyCode)})</span>
               </div>
             </div>
 
@@ -1686,7 +1690,7 @@ export default function ProviderPayoutsPage() {
                     <DocCheckIcon color="#EA580C" size={16} />
                   </div>
                   <p style={{ fontSize: "12px", color: "#64748B", margin: "0 0 18px" }}>
-                    Confirm the amount and payout destination before review.
+                    Enter a full or partial amount and confirm your payout destination before review.
                   </p>
 
                   <div style={{ marginBottom: "16px" }}>
@@ -1732,7 +1736,7 @@ export default function ProviderPayoutsPage() {
 
                   <div style={{ marginBottom: "16px" }}>
                     <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "6px" }}>
-                      Payout Amount
+                      Payout Amount (Full or Partial)
                     </label>
                     <div
                       style={{
@@ -1760,9 +1764,14 @@ export default function ProviderPayoutsPage() {
                       </span>
                       <input
                         type="text"
+                        inputMode="decimal"
                         placeholder="0.00"
                         value={payoutAmount}
-                        readOnly
+                        onChange={(e) => {
+                          setPayoutAmount(e.target.value);
+                          setReviewStep(false);
+                          setSubmitError(null);
+                        }}
                         style={{
                           flex: 1,
                           border: "none",
@@ -1770,7 +1779,8 @@ export default function ProviderPayoutsPage() {
                           padding: "10px 12px",
                           fontSize: "15px",
                           fontWeight: 700,
-                          color: "#0F172A"
+                          color: "#0F172A",
+                          backgroundColor: "#FFFFFF"
                         }}
                       />
                       <button
@@ -1796,10 +1806,11 @@ export default function ProviderPayoutsPage() {
                       </button>
                     </div>
                     <div style={{ fontSize: "11px", color: "#64748B", marginTop: "6px" }}>
-                      ⓘ Request amount must not exceed eligible earnings.
+                      ⓘ Enter any amount between {formatCurrency(minAmount, currencyCode)} and{" "}
+                      {formatCurrency(availableBalance, currencyCode)} (up to 2 decimal places).
                     </div>
                     <div style={{ fontSize: "11px", color: "#EA580C", marginTop: "2px" }}>
-                      This request reserves the full available balance.
+                      Partial payouts keep remaining eligible earnings available for future withdrawals.
                     </div>
                   </div>
 
