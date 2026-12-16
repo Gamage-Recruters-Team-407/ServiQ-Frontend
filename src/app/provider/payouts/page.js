@@ -658,7 +658,7 @@ export default function ProviderPayoutsPage() {
     setLoading(true);
     setLoadError("");
     try {
-      const [dashValue, histValue] = await Promise.all([
+      const [{ data: dashValue }, { data: histValue }] = await Promise.all([
         payoutService.getDashboard(selectedMonths),
         payoutService.getPayoutHistory()
       ]);
@@ -766,7 +766,8 @@ export default function ProviderPayoutsPage() {
 
     try {
       const detailId = fallbackRow?._id || fallbackRow?.payout_reference || payoutOrId;
-      setSelectedDetail(await payoutService.getPayoutDetails(detailId));
+      const { data } = await payoutService.getPayoutById(detailId);
+      setSelectedDetail(data);
     } catch (err) {
       setDetailError(err.message || "Could not load payout details.");
     } finally {
