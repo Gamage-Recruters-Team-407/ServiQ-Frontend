@@ -152,7 +152,7 @@ export default function BookingMessageThread({
   }
 
   return (
-    <section className="flex h-[min(76vh,760px)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
+    <section className="flex h-[min(76vh,760px)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm lg:h-full">
       <header className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#FED7AA] bg-[#FFF7ED] text-base font-bold text-[#C2410C]">
