@@ -38,7 +38,7 @@ function StatusBadge({ status }) {
 }
 
 export default function CustomerTransactionsPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -62,8 +62,9 @@ export default function CustomerTransactionsPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     loadTransactions();
-  }, [user?.email]);
+  }, [authLoading, user?.email]);
 
   const confirmedTransactions = transactions.filter((t) => t.status === "Confirmed");
   const confirmedCount = confirmedTransactions.length;
@@ -227,7 +228,21 @@ export default function CustomerTransactionsPage() {
                 {transactions.map((txn) => (
                   <tr key={txn._id || txn.transaction_reference} className="hover:bg-orange-50/30">
                     <td className="whitespace-nowrap px-5 py-4 font-bold text-ink">
-                      {txn.transaction_reference}
+                      <p>{txn.transaction_reference}</p>
+                      {txn.booking_reference && (
+                        txn.booking_id ? (
+                          <Link
+                            href={`/customer/bookings/${txn.booking_id}`}
+                            className="mt-0.5 inline-block text-[11px] font-semibold text-[#EA580C] hover:underline"
+                          >
+                            {txn.booking_reference}
+                          </Link>
+                        ) : (
+                          <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                            {txn.booking_reference}
+                          </p>
+                        )
+                      )}
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-bold text-ink">{txn.service_name}</p>

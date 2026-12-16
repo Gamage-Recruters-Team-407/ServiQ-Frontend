@@ -9,7 +9,7 @@ function chatHref(portal, bookingId, participantName) {
 }
 
 export const BOOKING_LINKS = {
-  payment: null, // Dev10 (Payments): "Pay now" on customer Booking Details
+  payment: (bookingId) => `/payments?bookingId=${encodeURIComponent(bookingId)}`,
   customerChat: (bookingId, providerName) => chatHref("customer", bookingId, providerName),
   providerChat: (bookingId, customerName) => chatHref("provider", bookingId, customerName),
 };

@@ -3,9 +3,28 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CreditCard, Lock, Mail, ShieldCheck, ArrowLeft } from "lucide-react";
+import {
+  CreditCard,
+  Lock,
+  Mail,
+  ShieldCheck,
+  ArrowLeft,
+  CheckCircle2,
+  CalendarDays,
+  MapPin,
+  Briefcase,
+  Sparkles,
+  FileCheck2,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { bookingService } from "@/services/bookingService";
 import { paymentService } from "@/services/paymentService";
+import {
+  formatLocation,
+  formatSchedule,
+  getProviderLabel,
+  getServiceLabel,
+} from "@/components/booking/bookingHelpers";
 import AnimatedCreditCard from "@/components/payments/AnimatedCreditCard";
 
 function isValidLuhn(cardNumber) {
@@ -62,6 +81,8 @@ function PaymentsContent() {
   const { user } = useAuth();
 
   const [booking, setBooking] = useState(null);
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingError, setBookingError] = useState("");
   const [email, setEmail] = useState("");
   const [cardholderName, setCardholderName] = useState("");
   const [cardNumber, setCardNumber] = useState("");
@@ -84,6 +105,50 @@ function PaymentsContent() {
   }, [user]);
 
   useEffect(() => {
+    const bookingIdParam = searchParams.get("bookingId") || searchParams.get("booking_id");
+    if (bookingIdParam) {
+      let active = true;
+      setBookingLoading(true);
+      setBookingError("");
+      bookingService
+        .getBookingById(bookingIdParam)
+        .then((res) => {
+          if (!active) return;
+          const b = res?.data;
+          if (!b) {
+            setBookingError("Booking not found.");
+            return;
+          }
+          const serviceObj = typeof b.service_id === "object" && b.service_id ? b.service_id : null;
+          const providerObj = typeof b.provider_id === "object" && b.provider_id ? b.provider_id : null;
+          setBooking({
+            bookingId: b._id || b.id || bookingIdParam,
+            bookingReference: b.booking_reference || "",
+            serviceId: serviceObj?._id || serviceObj?.id || (typeof b.service_id === "string" ? b.service_id : ""),
+            serviceName: getServiceLabel(b),
+            category: serviceObj?.category?.name || b.service_category || "Service",
+            providerId: providerObj?._id || providerObj?.id || (typeof b.provider_id === "string" ? b.provider_id : ""),
+            providerName: getProviderLabel(b),
+            providerCity: b.service_location?.city || providerObj?.city || "",
+            serviceAddress: formatLocation(b.service_location),
+            scheduleText: formatSchedule(b.schedule),
+            price: Number(b.total_amount || 0),
+            unit: serviceObj?.unit || b.unit || "service",
+            currency: b.currency || "LKR",
+          });
+        })
+        .catch((err) => {
+          if (!active) return;
+          setBookingError(err?.message || "Unable to load booking details.");
+        })
+        .finally(() => {
+          if (active) setBookingLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
     const serviceId = searchParams.get("serviceId");
     const serviceName = searchParams.get("serviceName");
     const providerName = searchParams.get("providerName");
@@ -91,6 +156,8 @@ function PaymentsContent() {
 
     if (serviceId && serviceName && providerName && priceParam) {
       setBooking({
+        bookingId: searchParams.get("bookingId") || "",
+        bookingReference: searchParams.get("bookingRef") || "",
         serviceId,
         serviceName,
         category: searchParams.get("category") || "Service",
@@ -146,6 +213,8 @@ function PaymentsContent() {
     setSubmitting(true);
     try {
       const response = await paymentService.initiateTransaction({
+        booking_id: booking.bookingId || undefined,
+        booking_reference: booking.bookingReference || undefined,
         service_id: booking.serviceId,
         service_name: booking.serviceName,
         service_category: booking.category,
@@ -180,19 +249,34 @@ function PaymentsContent() {
     }
   };
 
-  if (!booking) {
+  if (bookingLoading) {
     return (
       <div className="min-h-screen bg-[#FFF7ED] px-4 py-12 text-[#0F172A]">
         <div className="mx-auto max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center shadow-card">
-          <h1 className="text-xl font-extrabold">No booking selected</h1>
+          <h1 className="text-xl font-extrabold">Loading booking details...</h1>
           <p className="mt-2 text-sm text-[#64748B]">
-            Please choose a service and provider first before proceeding to payment.
+            Preparing your secure checkout summary.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (bookingError || !booking) {
+    return (
+      <div className="min-h-screen bg-[#FFF7ED] px-4 py-12 text-[#0F172A]">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center shadow-card">
+          <h1 className="text-xl font-extrabold">
+            {bookingError ? "Unable to load booking" : "No booking selected"}
+          </h1>
+          <p className="mt-2 text-sm text-[#64748B]">
+            {bookingError || "Please choose a service and provider first before proceeding to payment."}
           </p>
           <Link
-            href="/services"
+            href={bookingError ? "/customer/bookings" : "/services"}
             className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#F97316] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#EA580C]"
           >
-            Browse Services
+            {bookingError ? "Back to My Bookings" : "Browse Services"}
           </Link>
         </div>
       </div>
@@ -201,41 +285,72 @@ function PaymentsContent() {
 
   return (
     <div className="min-h-screen bg-[#FFF7ED] text-[#0F172A]">
-      <header className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <Link href="/" className="text-2xl font-extrabold tracking-tight text-[#0F172A]">
-            servi<span className="text-[#F97316]">Q</span>
-          </Link>
+      <header className="border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+          <div className="flex items-center gap-4">
+            <Link href="/" className="text-2xl font-extrabold tracking-tight text-[#0F172A]">
+              servi<span className="text-[#F97316]">Q</span>
+            </Link>
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+              <Lock className="h-3.5 w-3.5" />
+              256-bit SSL Secure Checkout
+            </span>
+          </div>
           <Link
-            href="/services"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#64748B] hover:text-[#EA580C]"
+            href={booking.bookingId ? `/customer/bookings/${booking.bookingId}` : "/services"}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#475569] shadow-xs transition hover:border-[#FED7AA] hover:bg-[#FFF7ED] hover:text-[#EA580C]"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to Services
+            {booking.bookingId ? "Back to Booking" : "Back to Services"}
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-5 py-8 sm:py-12">
-        <div className="mb-6">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#EA580C]">
-            Secure Checkout
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">
-            Complete your booking payment
-          </h1>
-          <p className="mt-1 text-sm text-[#64748B]">
-            Enter your email and credit card details. We&apos;ll send a verification code to your email to confirm.
-          </p>
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+        <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#EA580C]">
+              Secure Checkout
+            </p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#0F172A] sm:text-3xl">
+              Complete your booking <span className="text-[#F97316]">payment</span>
+            </h1>
+            <p className="mt-1 text-sm text-[#64748B]">
+              Enter your email and credit card details. We&apos;ll send a 6-digit verification code to confirm your transaction.
+            </p>
+          </div>
+
+          {/* 3-Step Checkout Progress */}
+          <ol className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs font-semibold shadow-xs">
+            <li className="flex items-center gap-1.5 text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>1. Booking Accepted</span>
+            </li>
+            <span className="text-[#CBD5E1]">/</span>
+            <li className="flex items-center gap-1.5 text-[#EA580C] font-bold">
+              <span className="grid h-4 w-4 place-items-center rounded-full bg-[#F97316] text-[10px] text-white">
+                2
+              </span>
+              <span>Card Details</span>
+            </li>
+            <span className="text-[#CBD5E1]">/</span>
+            <li className="flex items-center gap-1.5 text-[#94A3B8]">
+              <span className="grid h-4 w-4 place-items-center rounded-full bg-slate-100 text-[10px] text-slate-500">
+                3
+              </span>
+              <span>Email OTP &amp; Receipt</span>
+            </li>
+          </ol>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.9fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,1fr)]">
           {/* PAYMENT FORM */}
           <form
             onSubmit={handlePay}
-            className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-card sm:p-7"
+            className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 bg-gradient-to-b from-white via-white to-[#F8FAFC] p-6 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12),0_2px_4px_-1px_rgba(15,23,42,0.06)] sm:p-7"
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
+            <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#F97316] to-[#FB923C]" />
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4 pt-1">
               <div className="flex items-center gap-2.5">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#FFF7ED] text-[#F97316]">
                   <CreditCard className="h-5 w-5" />
@@ -391,15 +506,25 @@ function PaymentsContent() {
             </button>
           </form>
 
-          {/* BOOKING SUMMARY */}
-          <aside className="h-fit rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-card">
-            <h2 className="text-lg font-extrabold">Booking Summary</h2>
-            <p className="mt-1 text-xs text-[#64748B]">
-              Review your selected service and pricing
-            </p>
+          {/* BOOKING SUMMARY & TRUST SIDEBAR */}
+          <aside className="space-y-5">
+            <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] border-b-[3px] border-b-[#CBD5E1]/90 bg-gradient-to-b from-white via-white to-[#F8FAFC] p-6 shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12),0_2px_4px_-1px_rgba(15,23,42,0.06)]">
+              <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#F97316] to-[#FB923C]" />
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#0F172A]">Booking Summary</h2>
+                  <p className="mt-0.5 text-xs text-[#64748B]">
+                    Review your selected service and pricing
+                  </p>
+                </div>
+                {booking.bookingReference && (
+                  <span className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
+                    {booking.bookingReference}
+                  </span>
+                )}
+              </div>
 
-            <div className="mt-5 space-y-3 rounded-xl bg-[#FFF7ED] p-4 border border-[#FDBA74]">
-              <div className="flex items-start justify-between gap-2">
+              <div className="mt-5 space-y-3 rounded-xl border border-[#FDBA74]/80 bg-[#FFF7ED] p-4">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wide text-[#EA580C]">
                     {booking.category}
@@ -408,47 +533,114 @@ function PaymentsContent() {
                     {booking.serviceName}
                   </h3>
                 </div>
-              </div>
-              <div className="border-t border-[#FDBA74]/60 pt-3 text-xs text-[#475569] space-y-1.5">
-                <p>
-                  <span className="font-semibold text-[#0F172A]">Provider:</span>{" "}
-                  {booking.providerName}
-                </p>
-                {booking.providerCity && (
-                  <p>
-                    <span className="font-semibold text-[#0F172A]">Location:</span>{" "}
-                    {booking.providerCity}
+                <div className="space-y-2 border-t border-[#FDBA74]/60 pt-3 text-xs text-[#475569]">
+                  <p className="flex items-center gap-2">
+                    <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#EA580C]" />
+                    <span>
+                      <span className="font-semibold text-[#0F172A]">Provider:</span>{" "}
+                      {booking.providerName}
+                    </span>
                   </p>
-                )}
-                <p>
-                  <span className="font-semibold text-[#0F172A]">Rate type:</span>{" "}
-                  per {booking.unit}
-                </p>
+                  {booking.scheduleText && (
+                    <p className="flex items-center gap-2">
+                      <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#EA580C]" />
+                      <span>
+                        <span className="font-semibold text-[#0F172A]">Schedule:</span>{" "}
+                        {booking.scheduleText}
+                      </span>
+                    </p>
+                  )}
+                  {(booking.serviceAddress || booking.providerCity) && (
+                    <p className="flex items-start gap-2">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EA580C]" />
+                      <span>
+                        <span className="font-semibold text-[#0F172A]">Location:</span>{" "}
+                        {booking.serviceAddress || booking.providerCity}
+                      </span>
+                    </p>
+                  )}
+                  <p className="flex items-center gap-2">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#EA580C]" />
+                    <span>
+                      <span className="font-semibold text-[#0F172A]">Rate type:</span>{" "}
+                      per {booking.unit}
+                    </span>
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-5 space-y-2 border-t border-[#E2E8F0] pt-4 text-sm">
-              <div className="flex items-center justify-between text-[#64748B]">
-                <span>Service fee</span>
-                <span>LKR {serviceFee.toLocaleString("en-LK")}</span>
+              <div className="mt-5 space-y-2 border-t border-[#E2E8F0] pt-4 text-sm">
+                <div className="flex items-center justify-between text-[#64748B]">
+                  <span>Service fee</span>
+                  <span className="font-medium text-[#0F172A] tabular-nums">
+                    LKR {serviceFee.toLocaleString("en-LK")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[#64748B]">
+                  <span>Platform fee (5%)</span>
+                  <span className="font-medium text-[#0F172A] tabular-nums">
+                    LKR {platformFee.toLocaleString("en-LK")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-base font-extrabold text-[#0F172A]">
+                  <span>Total Due</span>
+                  <span className="text-lg text-[#EA580C] tabular-nums">
+                    LKR {totalAmount.toLocaleString("en-LK")}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center justify-between text-[#64748B]">
-                <span>Platform fee (5%)</span>
-                <span>LKR {platformFee.toLocaleString("en-LK")}</span>
-              </div>
-              <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-base font-extrabold text-[#0F172A]">
-                <span>Total</span>
-                <span className="text-[#EA580C]">
-                  LKR {totalAmount.toLocaleString("en-LK")}
+
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-3 text-xs text-emerald-900">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
+                <span>
+                  You will receive a 6-digit confirmation code at your email before the transaction is finalized.
                 </span>
               </div>
             </div>
 
-            <div className="mt-5 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-[#64748B]">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-              <span>
-                You will receive a 6-digit confirmation code at your email before the transaction is finalized.
-              </span>
+            {/* HOW VERIFICATION WORKS */}
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+              <h3 className="text-sm font-extrabold text-[#0F172A]">
+                How ServiQ Checkout Works
+              </h3>
+              <ul className="mt-3.5 space-y-3 text-xs text-[#64748B]">
+                <li className="flex items-start gap-2.5">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FFF7ED] font-bold text-[#EA580C]">
+                    1
+                  </span>
+                  <div>
+                    <p className="font-semibold text-[#0F172A]">Card Validation</p>
+                    <p>Your card details are validated over an encrypted SSL connection.</p>
+                  </div>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FFF7ED] font-bold text-[#EA580C]">
+                    2
+                  </span>
+                  <div>
+                    <p className="font-semibold text-[#0F172A]">Email OTP Authentication</p>
+                    <p>Enter the 6-digit code sent to your email to authorize the charge.</p>
+                  </div>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-emerald-50 font-bold text-emerald-700">
+                    <FileCheck2 className="h-3.5 w-3.5" />
+                  </span>
+                  <div>
+                    <p className="font-semibold text-[#0F172A]">Instant Booking Confirmation</p>
+                    <p>Your booking is confirmed immediately and your receipt appears in Transaction History.</p>
+                  </div>
+                </li>
+              </ul>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3 text-[11px] font-semibold text-[#94A3B8]">
+                <span>Accepted Cards:</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[#475569]">Visa</span>
+                  <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[#475569]">Mastercard</span>
+                  <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[#475569]">Amex</span>
+                </div>
+              </div>
             </div>
           </aside>
         </div>

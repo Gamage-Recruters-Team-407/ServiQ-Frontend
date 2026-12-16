@@ -141,6 +141,12 @@ function ConfirmPaymentContent() {
                 <span>Reference</span>
                 <span className="font-bold text-[#0F172A]">{txn.transaction_reference}</span>
               </div>
+              {txn.booking_reference && (
+                <div className="flex justify-between">
+                  <span>Booking Ref</span>
+                  <span className="font-bold text-[#0F172A]">{txn.booking_reference}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Service</span>
                 <span className="font-bold text-[#0F172A]">{txn.service_name}</span>
@@ -247,6 +253,14 @@ function ConfirmPaymentContent() {
                   {confirmedData.transaction_reference || txn.transaction_reference}
                 </span>
               </div>
+              {(confirmedData.booking_reference || txn.booking_reference) && (
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Booking Ref</span>
+                  <span className="font-bold text-[#0F172A]">
+                    {confirmedData.booking_reference || txn.booking_reference}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Service</span>
                 <span className="font-bold text-[#0F172A]">
@@ -272,10 +286,14 @@ function ConfirmPaymentContent() {
                 <ArrowRight className="h-4 w-4" />
               </button>
               <Link
-                href="/services"
+                href={
+                  confirmedData.booking_id || txn.booking_id
+                    ? `/customer/bookings/${confirmedData.booking_id || txn.booking_id}`
+                    : "/services"
+                }
                 className="inline-flex w-full items-center justify-center rounded-xl border border-[#E2E8F0] px-5 py-2.5 text-xs font-bold text-[#475569] hover:bg-slate-50"
               >
-                Back to Services
+                {confirmedData.booking_id || txn.booking_id ? "View Booking" : "Back to Services"}
               </Link>
             </div>
           </div>
