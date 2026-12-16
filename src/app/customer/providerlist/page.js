@@ -504,6 +504,7 @@ export default function CustomerProvidersPage() {
                 <ProviderAvailability
                   key={selectedProvider.user_id}
                   providerId={selectedProvider.user_id}
+                  bookingProviderId={selectedProvider.provider_id}
                   onClose={() => showAvailability(null)}
                 />
               </div>
