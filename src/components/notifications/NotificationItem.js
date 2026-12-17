@@ -2,12 +2,19 @@
 
 import Link from "next/link";
 import { formatDateTime, formatRelativeTime } from "@/utils/formatters";
+import { useAuth } from "@/context/AuthContext";
 import { getEventMeta, getNotificationHref } from "./notificationUtils";
 import styles from "./notifications.module.css";
 
 export default function NotificationItem({ notification: n, busy, onToggleRead, onOpen }) {
+  const { role } = useAuth();
   const { icon, tone } = getEventMeta(n.event_type);
-  const href = getNotificationHref(n);
+  const href = getNotificationHref(n, role);
+  const actionLabel = n.event_type === "Review Request"
+    ? "Write Review"
+    : n.event_type === "Earnings Update"
+      ? "View Earnings"
+      : "View Booking";
 
   const body = (
     <>
@@ -36,6 +43,15 @@ export default function NotificationItem({ notification: n, busy, onToggleRead, 
       </div>
 
       <div className={styles.actions}>
+        {href && (
+          <Link
+            href={href}
+            className={`${styles.action} ${styles.navigationAction}`}
+            onClick={() => onOpen(n)}
+          >
+            {actionLabel}
+          </Link>
+        )}
         <button
           type="button"
           className={styles.action}

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, User } from "lucide-react";
@@ -8,12 +8,14 @@ import { useAuth } from "@/context/AuthContext";
 import { useOptionalNotifications } from "@/context/NotificationContext";
 import { USER_ROLES } from "@/utils/constants";
 import LogoutButton from "@/components/auth/LogoutButton";
+import NotificationCenter from "@/components/common/NotificationCenter";
 
 export default function Navbar({ variant = "admin" }) {
   const pathname = usePathname();
   const { user, role } = useAuth();
   const notifications = useOptionalNotifications();
-  const unreadCount = notifications?.unreadCount || 0;
+  const notificationButtonRef = useRef(null);
+  const unreadCount = Math.max(0, Number(notifications?.unreadCount) || 0);
   const setIsOpen = notifications?.setIsOpen;
 
   const getProfileLink = () => {
@@ -132,14 +134,20 @@ export default function Navbar({ variant = "admin" }) {
 
         <div className="flex items-center gap-3 shrink-0">
           <button
+            ref={notificationButtonRef}
             type="button"
-            aria-label="Notifications"
+            aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
+            aria-expanded={notifications?.isOpen || false}
+            aria-controls="notification-center"
+            aria-haspopup="dialog"
             onClick={() => setIsOpen?.((prev) => !prev)}
             className="relative w-9 h-9 rounded-xl bg-[#FFFFFF] hover:bg-[#FFF7ED] border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:text-[#F97316] transition-colors cursor-pointer"
           >
             <Bell className="w-4 h-4 stroke-[2]" />
-            {(unreadCount ?? 0) > 0 && (
-              <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#F97316]" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#F97316] text-white text-[10px] font-bold leading-4 text-center ring-2 ring-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
             )}
           </button>
 
@@ -172,6 +180,7 @@ export default function Navbar({ variant = "admin" }) {
           )}
         </div>
       </header>
+      {notifications && <NotificationCenter triggerRef={notificationButtonRef} />}
     </>
   );
 }
