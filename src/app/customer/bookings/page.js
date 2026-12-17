@@ -6,7 +6,7 @@
  * Shows the logged-in customer's own bookings.
  *
  * Page layout (top to bottom):
- *   1. Header (+ "Test booking" button in mock mode only)
+ *   1. Header
  *   2. View switch: "All bookings" / "Service progress & completion"
  *      (the progress view is Dev12's CompletionConfirmations component)
  *   3. Search + filters card: Active/History tabs, search box, status chips
@@ -17,9 +17,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Plus, Search } from "lucide-react";
-import { bookingService, isBookingMockMode } from "@/services/bookingService";
+import { Search } from "lucide-react";
+import { bookingService } from "@/services/bookingService";
 import CompletionConfirmations from "@/components/customer/CompletionConfirmations";
 import BookingCard from "@/components/booking/BookingCard";
 import StateMessage from "@/components/booking/StateMessage";
@@ -34,7 +33,6 @@ const TABS = [
 const PAGE_SIZE = 6;
 
 // The real backend expects title-case statuses ("Completed", "In Progress").
-// Mock mode keeps the uppercase values.
 const API_STATUS = {
   REQUESTED: "Requested",
   ACCEPTED: "Accepted",
@@ -48,12 +46,8 @@ const API_STATUS = {
 
 function toApiStatus(value) {
   if (!value) return "";
-  return isBookingMockMode ? value : API_STATUS[value] || value;
+  return API_STATUS[value] || value;
 }
-
-// Mock IDs (only used for the test button in mock mode)
-const MOCK_SERVICE_ID = "665f00000000000000000301";
-const MOCK_PROVIDER_ID = "665f00000000000000000201";
 
 // White outline button (Reset / Previous / Next)
 const BUTTON =
@@ -154,13 +148,6 @@ export default function CustomerBookingsPage() {
     setPage(1);
   }
 
-  // Mock mode only: put the sample bookings back to their starting state
-  function resetMockData() {
-    bookingService.resetMockBookings?.();
-    setPage(1);
-    loadBookings();
-  }
-
   // Values used by the chips, the "Showing" text and the pagination bar
   const currentTab = TABS.find((t) => t.key === tab);
   const hasFilters = Boolean(search || status);
@@ -177,14 +164,6 @@ export default function CustomerBookingsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">My Bookings</h1>
           <p className="mt-1 text-sm text-[#64748B]">Track your service requests and see your past bookings.</p>
         </div>
-        {isBookingMockMode && view === "bookings" && (
-          <Link
-            href={`/customer/bookings/new?service_id=${MOCK_SERVICE_ID}&provider_id=${MOCK_PROVIDER_ID}`}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#EA580C]"
-          >
-            <Plus aria-hidden="true" className="h-4 w-4" /> Test booking
-          </Link>
-        )}
       </header>
 
       {/* View switch (bookings / service progress) */}
@@ -211,15 +190,6 @@ export default function CustomerBookingsPage() {
         <CompletionConfirmations />
       ) : (
         <>
-          {/* Mock mode notice */}
-          {isBookingMockMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm text-[#B45309]">
-              <span>Mock data mode is on. These bookings are sample data, not from the server.</span>
-              <button type="button" onClick={resetMockData} className="font-semibold underline hover:text-[#EA580C]">
-                Reset mock data
-              </button>
-            </div>
-          )}
 
           {/* Search + filters card */}
           <section aria-label="Booking filters" className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm">

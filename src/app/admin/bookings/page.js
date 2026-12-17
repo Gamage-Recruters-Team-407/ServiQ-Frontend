@@ -7,10 +7,9 @@
  *
  * Page layout (top to bottom):
  *   1. Header + Refresh button
- *   2. Mock mode notice (only when NEXT_PUBLIC_USE_MOCK_BOOKINGS=true)
- *   3. 4 summary cards (Total / Awaiting response / Completed / Cancelled)
- *   4. Filters card (Search + Status + Created from/to -> "Apply filters" / "Reset")
- *   5. Bookings table card + pagination ("Showing x–y of N")
+ *   2. 4 summary cards (Total / Awaiting response / Completed / Cancelled)
+ *   3. Filters card (Search + Status + Created from/to -> "Apply filters" / "Reset")
+ *   4. Bookings table card + pagination ("Showing x–y of N")
  *
  * Data: bookingService.getAdminBookings({ status, search, from, to, page, limit })
  * Date filter: the backend filters on requested_at (= created time).
@@ -21,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarCheck, CheckCircle2, Clock, Eye, RefreshCw, Search, XCircle } from "lucide-react";
 import StatCard from "@/components/admin/StatCard";
-import { bookingService, isBookingMockMode } from "@/services/bookingService";
+import { bookingService } from "@/services/bookingService";
 import BookingStatusBadge from "@/components/booking/BookingStatusBadge";
 import StateMessage from "@/components/booking/StateMessage";
 import {
@@ -50,7 +49,6 @@ const ALL_STATUSES = [
 const PAGE_SIZE = 10;
 
 // The real backend expects title-case statuses ("Completed", "In Progress").
-// Mock mode keeps the uppercase values.
 const API_STATUS = {
   REQUESTED: "Requested",
   ACCEPTED: "Accepted",
@@ -64,7 +62,7 @@ const API_STATUS = {
 
 function toApiStatus(value) {
   if (!value) return "";
-  return isBookingMockMode ? value : API_STATUS[value] || value;
+  return API_STATUS[value] || value;
 }
 
 // Shared Tailwind class strings (same look as the Payment Monitoring page)
@@ -224,13 +222,6 @@ export default function AdminBookingsPage() {
     loadStats();
   }
 
-  // Mock mode only: put the sample bookings back to their starting state
-  function resetMockData() {
-    bookingService.resetMockBookings?.();
-    setPage(1);
-    refreshAll();
-  }
-
   // Values used by the empty message and the pagination bar
   const hasFilters = Boolean(search || status || from || to);
   const total = pagination?.total;
@@ -257,16 +248,6 @@ export default function AdminBookingsPage() {
           <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
       </header>
-
-      {/* Mock mode notice */}
-      {isBookingMockMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm text-[#B45309]">
-          <span>Mock data mode is on. These bookings are sample data, not from the server.</span>
-          <button type="button" onClick={resetMockData} className="font-semibold underline hover:text-[#EA580C]">
-            Reset mock data
-          </button>
-        </div>
-      )}
 
       {/* Summary cards */}
       <section aria-label="Booking summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

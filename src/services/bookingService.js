@@ -1,11 +1,7 @@
 import { apiClient } from "./api";
-import { bookingMock } from "./mock/bookingMock";
 
-// true -> data comes from the mock file, false -> from the real backend
-// Booking data source. Set this in .env.local, then restart `npm run dev`:
-//   NEXT_PUBLIC_USE_MOCK_BOOKINGS=true  -> mock data (no backend needed)
-//   NEXT_PUBLIC_USE_MOCK_BOOKINGS=false -> real backend and database (also the default if the line is missing)
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_BOOKINGS === "true";
+// Booking API calls (Dev7). All data comes from the real backend and database.
+// (The old mock data mode was removed - Dec 17.)
 
 // Builds "?a=1&b=2" and skips empty values (undefined, null, "")
 function buildQuery(params = {}) {
@@ -70,8 +66,4 @@ const realBookingService = {
     apiClient(`/service-progress/${id}/confirm`, { method: "POST" })
 };
 
-export const isBookingMockMode = USE_MOCK;
-
-export const bookingService = USE_MOCK
-  ? { ...realBookingService, ...bookingMock }
-  : realBookingService;
+export const bookingService = realBookingService;
