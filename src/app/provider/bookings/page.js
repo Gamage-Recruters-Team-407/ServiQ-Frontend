@@ -8,14 +8,13 @@
  *
  * Page layout (top to bottom):
  *   1. Header + Refresh button
- *   2. Mock mode notice (only when NEXT_PUBLIC_USE_MOCK_BOOKINGS=true)
- *   3. 3 summary cards = the tabs (Requests / Accepted / History)
+ *   2. 3 summary cards = the tabs (Requests / Accepted / History)
  *      - click a card to open that tab
  *      - the number on each card is the total bookings in that tab
- *   4. Search + filters card (search box, status chips)
- *   5. Success / error message after Accept or Reject
- *   6. Booking cards (2 per row on large screens) + Previous / Next
- *   7. Reject reason popup (ReasonModal)
+ *   3. Search + filters card (search box, status chips)
+ *   4. Success / error message after Accept or Reject
+ *   5. Booking cards (2 per row on large screens) + Previous / Next
+ *   6. Reject reason popup (ReasonModal)
  *
  * The selected tab is kept in the URL (?tab=requests | accepted | history),
  * so the Provider Dashboard cards can link straight to a tab.
@@ -28,7 +27,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Briefcase, CheckCircle2, Clock, RefreshCw, Search } from "lucide-react";
-import { bookingService, isBookingMockMode } from "@/services/bookingService";
+import { bookingService } from "@/services/bookingService";
 import BookingCard from "@/components/booking/BookingCard";
 import ReasonModal from "@/components/booking/ReasonModal";
 import StateMessage from "@/components/booking/StateMessage";
@@ -76,7 +75,6 @@ const TABS = [
 const PAGE_SIZE = 6;
 
 // The real backend expects title-case statuses ("Completed", "In Progress").
-// Mock mode keeps the uppercase values.
 const API_STATUS = {
   REQUESTED: "Requested",
   ACCEPTED: "Accepted",
@@ -90,7 +88,7 @@ const API_STATUS = {
 
 function toApiStatus(value) {
   if (!value) return "";
-  return isBookingMockMode ? value : API_STATUS[value] || value;
+  return API_STATUS[value] || value;
 }
 
 // White outline button (Refresh / Reset / Previous / Next)
@@ -245,14 +243,6 @@ function ProviderBookingsContent() {
     setPage(1);
   }
 
-  // Mock mode only: put the sample bookings back to their starting state
-  function resetMockData() {
-    bookingService.resetMockBookings?.();
-    setNotice(null);
-    setPage(1);
-    refreshAll();
-  }
-
   // Accept a request, show a message, then reload the list and the card numbers
   async function acceptBooking(booking) {
     const id = getBookingId(booking);
@@ -329,16 +319,6 @@ function ProviderBookingsContent() {
           <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
       </header>
-
-      {/* Mock mode notice */}
-      {isBookingMockMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-3 text-sm text-[#B45309]">
-          <span>Mock data mode is on. These bookings are sample data, not from the server.</span>
-          <button type="button" onClick={resetMockData} className="font-semibold underline hover:text-[#EA580C]">
-            Reset mock data
-          </button>
-        </div>
-      )}
 
       {/* Tab cards (same style as the Provider Dashboard KPI cards) */}
       <div role="tablist" aria-label="Booking tabs" className="grid grid-cols-1 gap-5 sm:grid-cols-3">
