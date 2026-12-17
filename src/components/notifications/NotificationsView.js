@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { notificationService, hasSession, isMockMode } from "@/services/notificationService";
 import { useOptionalNotifications } from "@/context/NotificationContext";
-import { NOTIFICATION_EVENT_TYPES } from "@/utils/constants";
+import { useAuth } from "@/context/AuthContext";
+import { NOTIFICATION_EVENT_TYPES, USER_ROLES } from "@/utils/constants";
 import NotificationItem from "./NotificationItem";
 import { groupByDay } from "./notificationUtils";
 import styles from "./notifications.module.css";
@@ -31,15 +32,49 @@ const CUSTOMER_EVENT_TYPES = [
   NOTIFICATION_EVENT_TYPES.OTHER
 ];
 
+const PROVIDER_EVENT_TYPES = [
+  NOTIFICATION_EVENT_TYPES.BOOKING_REQUEST,
+  NOTIFICATION_EVENT_TYPES.BOOKING_ACCEPTANCE_OR_REJECTION,
+  NOTIFICATION_EVENT_TYPES.SCHEDULE_OR_SERVICE_UPDATE,
+  NOTIFICATION_EVENT_TYPES.PAYMENT_STATUS_CHANGE,
+  NOTIFICATION_EVENT_TYPES.SERVICE_COMPLETION,
+  NOTIFICATION_EVENT_TYPES.DISPUTE_UPDATE,
+  NOTIFICATION_EVENT_TYPES.EARNINGS_UPDATE,
+  NOTIFICATION_EVENT_TYPES.PAYOUT_UPDATE,
+  NOTIFICATION_EVENT_TYPES.OTHER
+];
+
+const ADMIN_EVENT_TYPES = Object.values(NOTIFICATION_EVENT_TYPES);
+
 const EMPTY_COPY = {
   "": { icon: "🔔", title: "No notifications yet", text: "Updates about your bookings, payments and reviews will appear here." },
   unread: { icon: "🎉", title: "You're all caught up", text: "You have no unread notifications." },
   read: { icon: "📭", title: "No read notifications", text: "Notifications you have read will show up here." }
 };
 
+const PROVIDER_EMPTY_COPY = {
+  "": { icon: "🔔", title: "No notifications yet", text: "Updates about your bookings, earnings, payouts and services will appear here." },
+  unread: EMPTY_COPY.unread,
+  read: EMPTY_COPY.read
+};
+
+const ADMIN_EMPTY_COPY = {
+  "": { icon: "🔔", title: "No notifications yet", text: "Notifications addressed to your administrator account will appear here." },
+  unread: EMPTY_COPY.unread,
+  read: EMPTY_COPY.read
+};
+
 export default function NotificationsView() {
+  const { role } = useAuth();
   const ctx = useOptionalNotifications();
   const refreshBell = ctx?.refresh;
+  const isProvider = role === USER_ROLES.PROVIDER;
+  const isAdmin = role === USER_ROLES.ADMIN;
+  const eventTypes = isProvider
+    ? PROVIDER_EVENT_TYPES
+    : isAdmin
+      ? ADMIN_EVENT_TYPES
+      : CUSTOMER_EVENT_TYPES;
 
   const [tab, setTab] = useState("");
   const [eventType, setEventType] = useState("");
@@ -48,6 +83,7 @@ export default function NotificationsView() {
   const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0, unread_count: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [busyIds, setBusyIds] = useState(() => new Set());
   const [markingAll, setMarkingAll] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -121,15 +157,15 @@ export default function NotificationsView() {
       return next;
     });
 
-  const afterChange = useCallback(() => {
-    loadRef.current({ silent: true });
-    refreshBell?.();
+  const afterChange = useCallback(async () => {
+    await Promise.all([loadRef.current({ silent: true }), refreshBell?.()]);
   }, [refreshBell]);
 
   const changeRead = useCallback(
     async (n, read) => {
       if (n.read === read) return;
       setBusy(n.id, true);
+      setActionError("");
       // optimistic update; in the "Unread"/"Read" tabs the item leaves the list
       const leaves = (tab === "unread" && read) || (tab === "read" && !read);
       const before = itemsRef.current;
@@ -143,11 +179,11 @@ export default function NotificationsView() {
         if (read) await notificationService.markAsRead(n.id);
         else await notificationService.markAsUnread(n.id);
         setAnnouncement(read ? "Marked as read" : "Marked as unread");
-        afterChange();
+        await afterChange();
       } catch (e) {
-        setItems(before); // roll back
-        setError(e.message || "Could not update the notification.");
-        loadRef.current({ silent: true });
+        setItems(before);
+        await afterChange();
+        setActionError(e.message || "Could not update the notification.");
       } finally {
         setBusy(n.id, false);
       }
@@ -157,13 +193,14 @@ export default function NotificationsView() {
 
   const markAllRead = useCallback(async () => {
     setMarkingAll(true);
-    setError("");
+    setActionError("");
     try {
       const modified = await notificationService.markAllAsRead();
       setAnnouncement(`${modified} notification${modified === 1 ? "" : "s"} marked as read`);
-      afterChange();
+      await afterChange();
     } catch (e) {
-      setError(e.message || "Could not mark all as read.");
+      await afterChange();
+      setActionError(e.message || "Could not mark all as read.");
     } finally {
       setMarkingAll(false);
     }
@@ -179,14 +216,21 @@ export default function NotificationsView() {
   };
 
   const groups = groupByDay(items);
-  const empty = EMPTY_COPY[tab];
+  const emptyCopy = isProvider ? PROVIDER_EMPTY_COPY : isAdmin ? ADMIN_EMPTY_COPY : EMPTY_COPY;
+  const empty = emptyCopy[tab];
 
   return (
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
           <h1 className="portal-title">Notifications</h1>
-          <p className="portal-subtitle">Updates about your bookings, payments, services and reviews</p>
+          <p className="portal-subtitle">
+            {isProvider
+              ? "Updates about your bookings, earnings, payouts and services"
+              : isAdmin
+                ? "Updates addressed to your administrator account"
+                : "Updates about your bookings, payments, services and reviews"}
+          </p>
         </div>
         <button
           type="button"
@@ -231,7 +275,7 @@ export default function NotificationsView() {
           }}
         >
           <option value="">All types</option>
-          {CUSTOMER_EVENT_TYPES.map((t) => (
+          {eventTypes.map((t) => (
             <option key={t} value={t}>{t}</option>
           ))}
         </select>
@@ -245,6 +289,7 @@ export default function NotificationsView() {
           <button type="button" className="btn btn-outline btn-sm" onClick={() => load()}>Retry</button>
         </div>
       )}
+      {actionError && <div className={styles.alert} role="alert"><span>{actionError}</span></div>}
 
       {!sessionOk ? (
         <div className={styles.empty}>

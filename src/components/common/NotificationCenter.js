@@ -1,104 +1,202 @@
 "use client";
 
-import React from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bell, X } from "lucide-react";
+import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationContext";
-import { formatDateTime } from "@/utils/formatters";
+import { USER_ROLES } from "@/utils/constants";
+import NotificationItem from "@/components/notifications/NotificationItem";
+import styles from "@/components/notifications/notifications.module.css";
 
-export default function NotificationCenter() {
-  const { notifications, isOpen, setIsOpen, markAllAsRead, markAsRead } = useNotifications();
+export default function NotificationCenter({ triggerRef }) {
+  const { role } = useAuth();
+  const {
+    notifications,
+    isOpen,
+    setIsOpen,
+    loading,
+    error,
+    refresh,
+    unreadCount,
+    markAllAsRead,
+    markAsRead,
+    markAsUnread
+  } = useNotifications();
+  const panelRef = useRef(null);
+  const [busyIds, setBusyIds] = useState(() => new Set());
+  const [markingAll, setMarkingAll] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [announcement, setAnnouncement] = useState("");
+  const viewAllHref =
+    role === USER_ROLES.CUSTOMER
+      ? "/customer/notifications"
+      : role === USER_ROLES.PROVIDER
+        ? "/provider/notifications"
+        : role === USER_ROLES.ADMIN
+          ? "/admin/notifications"
+          : null;
+
+  const close = useCallback((restoreFocus = false) => {
+    setIsOpen(false);
+    if (restoreFocus) window.requestAnimationFrame(() => triggerRef?.current?.focus());
+  }, [setIsOpen, triggerRef]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (panelRef.current?.contains(target) || triggerRef?.current?.contains(target)) return;
+      setIsOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") close(true);
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [close, isOpen, setIsOpen, triggerRef]);
+
+  const setBusy = (id, busy) => {
+    setBusyIds((current) => {
+      const next = new Set(current);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const changeRead = async (notification, read) => {
+    setBusy(notification.id, true);
+    setActionError("");
+    try {
+      if (read) await markAsRead(notification.id);
+      else await markAsUnread(notification.id);
+      setAnnouncement(read ? "Notification marked as read" : "Notification marked as unread");
+    } catch (requestError) {
+      setActionError(requestError.message || "Could not update the notification.");
+    } finally {
+      setBusy(notification.id, false);
+    }
+  };
+
+  const openNotification = (notification) => {
+    if (!notification.read) void changeRead(notification, true);
+    close();
+  };
+
+  const markAllRead = async () => {
+    setMarkingAll(true);
+    setActionError("");
+    try {
+      const modified = await markAllAsRead();
+      setAnnouncement(`${modified} notification${modified === 1 ? "" : "s"} marked as read`);
+    } catch (requestError) {
+      setActionError(requestError.message || "Could not mark all notifications as read.");
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const retry = async () => {
+    setRetrying(true);
+    setActionError("");
+    try {
+      await refresh();
+    } catch (requestError) {
+      setActionError(requestError.message || "Could not load notifications.");
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   if (!isOpen) return null;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        width: 380,
-        maxWidth: "90vw",
-        backgroundColor: "var(--bg-secondary)",
-        borderLeft: "1px solid var(--border-light)",
-        zIndex: 9999,
-        display: "flex",
-        flexDirection: "column",
-        boxShadow: "var(--shadow-lg)"
-      }}
-      className="animate-fade-in"
+    <section
+      ref={panelRef}
+      id="notification-center"
+      className={styles.center}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="notification-center-title"
+      aria-describedby="notification-center-description"
+      aria-busy={loading || markingAll}
     >
-      <div
-        style={{
-          padding: "1.2rem 1.5rem",
-          borderBottom: "1px solid var(--border-subtle)",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center"
-        }}
-      >
+      <header className={styles.centerHeader}>
         <div>
-          <h3 style={{ fontSize: "1.1rem", fontWeight: 700 }}>Notifications</h3>
-          <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-            Real-time platform activity
-          </span>
+          <h2 id="notification-center-title" className={styles.centerTitle}>Notifications</h2>
+          <p id="notification-center-description" className={styles.centerDescription}>Your latest updates</p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div className={styles.centerActions}>
           <button
-            onClick={markAllAsRead}
-            style={{ fontSize: "0.75rem", color: "var(--brand-primary)", cursor: "pointer" }}
+            type="button"
+            className={styles.centerAction}
+            onClick={markAllRead}
+            disabled={markingAll || unreadCount === 0}
           >
-            Mark all read
+            {markingAll ? "Marking…" : "Mark all read"}
           </button>
           <button
-            onClick={() => setIsOpen(false)}
-            style={{
-              padding: "0.3rem 0.6rem",
-              borderRadius: "var(--radius-sm)",
-              background: "var(--bg-tertiary)",
-              color: "var(--text-secondary)"
-            }}
+            type="button"
+            className={styles.centerClose}
+            onClick={() => close(true)}
+            aria-label="Close notifications"
           >
-            ✕
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </header>
 
-      <div style={{ flex: 1, overflowY: "auto", padding: "1rem" }}>
-        {notifications.length === 0 ? (
-          <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "3rem 1rem" }}>
-            No notifications yet
+      <div className={styles.centerBody}>
+        {(actionError || error) && (
+          <div className={styles.alert} role="alert">
+            <span>{actionError || error}</span>
+            <button type="button" className={styles.action} onClick={retry} disabled={retrying}>
+              {retrying ? "Retrying…" : "Retry"}
+            </button>
           </div>
-        ) : (
-          notifications.map((notif) => (
-            <div
-              key={notif.id}
-              onClick={() => markAsRead(notif.id)}
-              style={{
-                padding: "1rem",
-                borderRadius: "var(--radius-md)",
-                marginBottom: "0.75rem",
-                background: notif.read ? "rgba(255, 255, 255, 0.02)" : "rgba(99, 102, 241, 0.08)",
-                border: notif.read ? "1px solid var(--border-subtle)" : "1px solid rgba(99, 102, 241, 0.3)",
-                cursor: "pointer",
-                transition: "background var(--transition-fast)"
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.25rem" }}>
-                <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>{notif.title}</span>
-                {!notif.read && (
-                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--brand-primary)" }} />
-                )}
-              </div>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "0.5rem" }}>
-                {notif.message}
-              </p>
-              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                {formatDateTime(notif.created_at)}
-              </span>
-            </div>
-          ))
         )}
+
+        {loading ? (
+          <div className={styles.centerSkeletons} aria-label="Loading notifications">
+            {[0, 1, 2].map((item) => <div key={item} className={styles.skeleton} />)}
+          </div>
+        ) : notifications.length === 0 && !error && !actionError ? (
+          <div className={styles.centerEmpty}>
+            <Bell className={styles.centerEmptyIcon} aria-hidden="true" />
+            <p className={styles.emptyTitle}>You&apos;re all caught up</p>
+            <p className={styles.emptyText}>New updates about your bookings and account will appear here.</p>
+          </div>
+        ) : notifications.length > 0 ? (
+          <ul className={styles.centerList} aria-label="Recent notifications">
+            {notifications.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                busy={busyIds.has(notification.id) || markingAll}
+                onToggleRead={(item) => void changeRead(item, !item.read)}
+                onOpen={openNotification}
+              />
+            ))}
+          </ul>
+        ) : null}
       </div>
-    </div>
+      {viewAllHref && (
+        <footer className={styles.centerFooter}>
+          <Link href={viewAllHref} className={styles.centerViewAll} onClick={() => close()}>
+            View all notifications
+          </Link>
+        </footer>
+      )}
+      <div className={styles.srOnly} role="status" aria-live="polite">{announcement}</div>
+    </section>
   );
 }

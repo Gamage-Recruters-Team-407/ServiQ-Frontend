@@ -1,4 +1,5 @@
 // Presentation helpers for notifications (icon, colour, link target, grouping by day).
+import { USER_ROLES } from "@/utils/constants";
 
 const META = {
   "Account Registration": { icon: "👋", tone: "brand" },
@@ -25,23 +26,33 @@ const BOOKING_EVENTS = [
   "Service Completion"
 ];
 
-// Where "View" should go for a customer. Returns null when there is nothing sensible to open.
-export function getNotificationHref(n) {
-  if (BOOKING_EVENTS.includes(n.event_type) && n.related_record_id) return `/bookings/${n.related_record_id}`;
-  switch (n.event_type) {
-    case "Booking Request":
-    case "Booking Acceptance or Rejection":
-    case "Schedule or Service Update":
-    case "Payment Status Change":
-      return "/customer/bookings";
-    case "Service Completion":
-    case "Review Request":
-      return "/customer/reviews";
-    case "Dispute Update":
-      return "/customer/disputes";
-    default:
-      return null;
+const BOOKING_PATHS = {
+  [USER_ROLES.CUSTOMER]: "/customer/bookings",
+  [USER_ROLES.PROVIDER]: "/provider/bookings",
+  [USER_ROLES.ADMIN]: "/admin/bookings"
+};
+
+const isObjectId = (value) => typeof value === "string" && /^[a-f\d]{24}$/i.test(value.trim());
+
+// Return a destination only when the current role has a page for this record type.
+export function getNotificationHref(n, role) {
+  const relatedRecordId = n?.related_record_id?.trim?.();
+  if (!isObjectId(relatedRecordId)) return null;
+
+  if (BOOKING_EVENTS.includes(n.event_type)) {
+    const bookingPath = BOOKING_PATHS[role];
+    return bookingPath ? `${bookingPath}/${relatedRecordId}` : null;
   }
+
+  if (n.event_type === "Review Request" && role === USER_ROLES.CUSTOMER) {
+    return `/customer/reviews/write?bookingId=${relatedRecordId}`;
+  }
+
+  if (n.event_type === "Earnings Update" && role === USER_ROLES.PROVIDER) {
+    return `/provider/earnings/${relatedRecordId}`;
+  }
+
+  return null;
 }
 
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
