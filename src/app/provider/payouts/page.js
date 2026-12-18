@@ -109,6 +109,85 @@ function StatusPill({ status }) {
   );
 }
 
+function SummaryCardIconBadge({ kind = "wallet" }) {
+  const config = {
+    wallet: {
+      bg: "#FFF7ED",
+      border: "#FED7AA",
+      color: "#EA580C",
+      svg: (
+        <>
+          <path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z" />
+          <path d="M16 3H5a2 2 0 0 0-2 2v2h13V5a2 2 0 0 1 2-2z" />
+          <circle cx="17" cy="13.5" r="1.2" fill="#EA580C" stroke="none" />
+        </>
+      )
+    },
+    clock: {
+      bg: "#FFFBEB",
+      border: "#FDE68A",
+      color: "#D97706",
+      svg: (
+        <>
+          <circle cx="12" cy="12" r="9.5" />
+          <polyline points="12 6.5 12 12 15.8 14.2" />
+        </>
+      )
+    },
+    check: {
+      bg: "#F0FDF4",
+      border: "#BBF7D0",
+      color: "#16A34A",
+      svg: (
+        <>
+          <circle cx="12" cy="12" r="9.5" />
+          <polyline points="8.5 12.2 11 14.7 15.8 9.8" />
+        </>
+      )
+    },
+    trend: {
+      bg: "#FFF7ED",
+      border: "#FED7AA",
+      color: "#EA580C",
+      svg: (
+        <>
+          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+          <polyline points="16 7 22 7 22 13" />
+        </>
+      )
+    }
+  }[kind];
+
+  return (
+    <span
+      style={{
+        width: "34px",
+        height: "34px",
+        borderRadius: "10px",
+        backgroundColor: config.bg,
+        border: `1px solid ${config.border}`,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0
+      }}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={config.color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {config.svg}
+      </svg>
+    </span>
+  );
+}
+
 function InfoCircleBadgeIcon({ color = "#EA580C", size = 34 }) {
   return (
     <span
@@ -305,50 +384,85 @@ function FilterFunnelIcon({ color = "#F97316", size = 14 }) {
   );
 }
 
-function TimelineRingCheck({ color = "#F97316", completed = true }) {
+function TimelineRingCheck({ color = "#F97316", completed = true, state = "completed" }) {
+  const resolvedState = state || (completed ? "completed" : "pending");
+  const isRed = color === "#DC2626";
+  const ringColor = resolvedState === "pending" ? "#CBD5E1" : color;
+  const fillColor = resolvedState === "completed" ? color : "transparent";
+
   return (
     <span
       style={{
-        width: "26px",
-        height: "26px",
+        width: "24px",
+        height: "24px",
         borderRadius: "999px",
         backgroundColor: "#FFFFFF",
-        border: `2px solid ${color}`,
+        border: `2px solid ${ringColor}`,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
-        marginTop: "1px",
         zIndex: 1
       }}
     >
       <span
         style={{
-          width: "18px",
-          height: "18px",
+          width: "16px",
+          height: "16px",
           borderRadius: "999px",
-          backgroundColor: color,
-          color: "#FFFFFF",
+          backgroundColor: fillColor,
+          color: resolvedState === "completed" ? "#FFFFFF" : ringColor,
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center"
         }}
       >
-        {completed ? (
-          <svg
-            width="10.5"
-            height="10.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
+        {resolvedState === "completed" ? (
+          isRed ? (
+            <svg
+              width="9.5"
+              height="9.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            >
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          ) : (
+            <svg
+              width="9.5"
+              height="9.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          )
+        ) : resolvedState === "active" ? (
+          <span
+            style={{
+              width: "6px",
+              height: "6px",
+              borderRadius: "999px",
+              backgroundColor: ringColor
+            }}
+          />
         ) : (
-          <span style={{ fontSize: "9px", fontWeight: 700, lineHeight: 1 }}>◔</span>
+          <span
+            style={{
+              width: "5px",
+              height: "5px",
+              borderRadius: "999px",
+              backgroundColor: "#CBD5E1"
+            }}
+          />
         )}
       </span>
     </span>
@@ -374,22 +488,98 @@ function ExternalArrowIcon({ color = "#EA580C", size = 13 }) {
   );
 }
 
-function VerifiedCircleCheckBadge({ color = "#16A34A", size = 18 }) {
+function DetailStatusBadgeIcon({ status }) {
+  if (status === "Successful") {
+    return (
+      <span
+        style={{
+          width: "38px",
+          height: "38px",
+          borderRadius: "10px",
+          backgroundColor: "#FFF7ED",
+          border: "1px solid #FFEDD5",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0
+        }}
+      >
+        <span
+          style={{
+            width: "22px",
+            height: "22px",
+            borderRadius: "999px",
+            border: "1.8px solid #16A34A",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#16A34A"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </span>
+      </span>
+    );
+  }
+
+  if (status === "Failed" || status === "Rejected") {
+    return (
+      <span
+        style={{
+          width: "38px",
+          height: "38px",
+          borderRadius: "10px",
+          backgroundColor: "#FEF2F2",
+          border: "1px solid #FECACA",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0
+        }}
+      >
+        <ExclamationCircleIcon color="#DC2626" size={18} />
+      </span>
+    );
+  }
+
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={color}
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      style={{ flexShrink: 0 }}
+    <span
+      style={{
+        width: "38px",
+        height: "38px",
+        borderRadius: "10px",
+        backgroundColor: "#FFF7ED",
+        border: "1px solid #FFEDD5",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0
+      }}
     >
-      <circle cx="12" cy="12" r="9.5" />
-      <polyline points="8.5 12.2 11 14.7 15.8 9.8" />
-    </svg>
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#EA580C"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="12" r="9.5" />
+        <polyline points="12 7 12 12 15.5 14" />
+      </svg>
+    </span>
   );
 }
 
@@ -695,7 +885,9 @@ export default function ProviderPayoutsPage() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => { void loadAll(months); }, 0);
+    const timer = setTimeout(() => {
+      void loadAll(months);
+    }, 0);
     return () => {
       clearTimeout(timer);
       loadVersion.current += 1;
@@ -713,8 +905,7 @@ export default function ProviderPayoutsPage() {
         !query ||
         String(item.payout_reference || "").toLowerCase().includes(query) ||
         String(item.payout_method || "").toLowerCase().includes(query);
-      const matchesStatus =
-        statusFilter === "All Statuses" || item.payout_status === statusFilter;
+      const matchesStatus = statusFilter === "All Statuses" || item.payout_status === statusFilter;
 
       let matchesDate = true;
       if (rangeDays && item.created_at) {
@@ -903,7 +1094,22 @@ export default function ProviderPayoutsPage() {
     (acc, item) => acc + Number(item.earnings_amount || 0),
     0
   );
-  const defaultTimeline = detailPayout
+
+  const isApprovalDone = Boolean(
+    detailPayout &&
+      (detailPayout.approval_ref ||
+        detailPayout.approved_at ||
+        ["Approved", "Processing", "Successful", "Failed"].includes(detailPayout.payout_status))
+  );
+  const isProcessingStarted = Boolean(
+    detailPayout &&
+      ["Processing", "Successful", "Failed"].includes(detailPayout.payout_status)
+  );
+  const isFinalSuccess = detailPayout?.payout_status === "Successful";
+  const isFinalFailure =
+    detailPayout?.payout_status === "Failed" || detailPayout?.payout_status === "Rejected";
+
+  const timelineItems = detailPayout
     ? [
         {
           step: "Payout Record Created",
@@ -922,45 +1128,42 @@ export default function ProviderPayoutsPage() {
         {
           step: "Approval Recorded",
           description: "Required approval was recorded for this transaction.",
-          timestamp: detailPayout.approved_at || detailPayout.created_at,
-          completed: Boolean(detailPayout.approval_ref) || detailPayout.payout_status === "Successful",
+          timestamp: isApprovalDone ? detailPayout.approved_at || detailPayout.created_at : null,
+          completed: isApprovalDone,
           color: "#F97316"
         },
         {
           step: "Processing Started",
           description: "Initiated through the configured payout method.",
-          timestamp: detailPayout.initiated_at || detailPayout.created_at,
-          completed:
-            detailPayout.payout_status === "Processing" ||
-            detailPayout.payout_status === "Successful" ||
-            detailPayout.payout_status === "Failed",
+          timestamp: isProcessingStarted ? detailPayout.initiated_at || detailPayout.created_at : null,
+          completed: isProcessingStarted,
           color: "#F97316"
         },
         {
-          step:
-            detailPayout.payout_status === "Failed"
-              ? "Payout Failed"
-              : detailPayout.payout_status === "Processing"
-              ? "Payout Processing"
-              : "Payout Successful",
-          description:
-            detailPayout.payout_status === "Successful"
-              ? "The transaction's successful result was verified."
-              : "Awaiting final verified processing outcome.",
-          timestamp: detailPayout.completed_at,
-          completed: detailPayout.payout_status === "Successful",
-          color: detailPayout.payout_status === "Successful" ? "#16A34A" : "#F97316"
+          step: isFinalFailure
+            ? `Payout ${detailPayout.payout_status}`
+            : isFinalSuccess
+            ? "Payout Successful"
+            : "Payout Processing",
+          description: isFinalSuccess
+            ? "The transaction's successful result was verified."
+            : isFinalFailure
+            ? detailPayout.failure_reason || "The transaction did not complete successfully."
+            : "Awaiting final verified processing outcome.",
+          timestamp: detailPayout.completed_at || null,
+          completed: isFinalSuccess || isFinalFailure,
+          color: isFinalSuccess ? "#16A34A" : isFinalFailure ? "#DC2626" : "#F97316"
         }
       ]
     : [];
-  const timelineItems =
-    Array.isArray(selectedDetail?.timeline) && selectedDetail.timeline.length > 0
-      ? selectedDetail.timeline
-      : defaultTimeline;
 
   return (
     <div style={{ backgroundColor: "#FFF8EE", minHeight: "100%", padding: "4px 24px 24px", color: "#1E293B" }}>
-      {loadError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{loadError}</p>}
+      {loadError && (
+        <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          {loadError}
+        </p>
+      )}
       {submitMessage && (
         <div
           style={{
@@ -1052,16 +1255,12 @@ export default function ProviderPayoutsPage() {
               marginBottom: "18px"
             }}
           >
-            <div
-              style={{
-                backgroundColor: "#FFFFFF",
-                border: "1px solid #FED7AA",
-                borderRadius: "12px",
-                padding: "18px"
-              }}
-            >
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
-                AVAILABLE FOR PAYOUT
+            <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #FED7AA", borderRadius: "12px", padding: "18px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
+                  AVAILABLE FOR PAYOUT
+                </div>
+                <SummaryCardIconBadge kind="wallet" />
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
                 {loading ? "..." : formatCurrency(summary.availableForPayout, currencyCode)}
@@ -1071,61 +1270,43 @@ export default function ProviderPayoutsPage() {
               </div>
             </div>
 
-            <div
-              style={{
-                backgroundColor: "#FFFFFF",
-                border: "1px solid #E2E8F0",
-                borderRadius: "12px",
-                padding: "18px"
-              }}
-            >
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
-                PROCESSING PAYOUTS
+            <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "18px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
+                  PROCESSING PAYOUTS
+                </div>
+                <SummaryCardIconBadge kind="clock" />
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
                 {loading ? "..." : formatCurrency(summary.processingPayouts, currencyCode)}
               </div>
-              <div style={{ fontSize: "12px", color: "#D97706", fontWeight: 500 }}>
-                ● Awaiting verified result
-              </div>
+              <div style={{ fontSize: "12px", color: "#D97706", fontWeight: 500 }}>● Awaiting verified result</div>
             </div>
 
-            <div
-              style={{
-                backgroundColor: "#FFFFFF",
-                border: "1px solid #E2E8F0",
-                borderRadius: "12px",
-                padding: "18px"
-              }}
-            >
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
-                SUCCESSFULLY PAID
+            <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "18px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
+                  SUCCESSFULLY PAID
+                </div>
+                <SummaryCardIconBadge kind="check" />
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
                 {loading ? "..." : formatCurrency(summary.successfullyPaid, currencyCode)}
               </div>
-              <div style={{ fontSize: "12px", color: "#16A34A", fontWeight: 500 }}>
-                ● Verified payouts
-              </div>
+              <div style={{ fontSize: "12px", color: "#16A34A", fontWeight: 500 }}>● Verified payouts</div>
             </div>
 
-            <div
-              style={{
-                backgroundColor: "#FFFFFF",
-                border: "1px solid #E2E8F0",
-                borderRadius: "12px",
-                padding: "18px"
-              }}
-            >
-              <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
-                TOTAL RECORDED EARNINGS
+            <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "18px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
+                  TOTAL RECORDED EARNINGS
+                </div>
+                <SummaryCardIconBadge kind="trend" />
               </div>
               <div style={{ fontSize: "24px", fontWeight: 700, color: "#0F172A", margin: "8px 0" }}>
                 {loading ? "..." : formatCurrency(summary.totalRecordedEarnings, currencyCode)}
               </div>
-              <div style={{ fontSize: "12px", color: "#EA580C", fontWeight: 500 }}>
-                ● Cumulative earnings summary
-              </div>
+              <div style={{ fontSize: "12px", color: "#EA580C", fontWeight: 500 }}>● Cumulative earnings summary</div>
             </div>
           </div>
 
@@ -1145,14 +1326,7 @@ export default function ProviderPayoutsPage() {
                 gap: "16px"
               }}
             >
-              <div
-                style={{
-                  backgroundColor: "#FFFFFF",
-                  border: "1px solid #E2E8F0",
-                  borderRadius: "12px",
-                  padding: "20px"
-                }}
-              >
+              <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "20px" }}>
                 <div
                   style={{
                     display: "flex",
@@ -1350,7 +1524,15 @@ export default function ProviderPayoutsPage() {
                     Recorded earnings distribution
                   </p>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                      marginBottom: "6px"
+                    }}
+                  >
                     <span>{formatCurrency(summary.totalRecordedEarnings, currencyCode)} total</span>
                     <span style={{ color: "#16A34A" }}>100%</span>
                   </div>
@@ -1939,7 +2121,15 @@ export default function ProviderPayoutsPage() {
                         }}
                       >
                         <ReceiptOutlineIcon color="#94A3B8" size={13} />
-                        <span style={{ fontSize: "12px", color: "#64748B", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            color: "#64748B",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis"
+                          }}
+                        >
                           {feeAmount > 0 ? formatCurrency(feeAmount, currencyCode) : feeNote}
                         </span>
                       </div>
@@ -2094,15 +2284,16 @@ export default function ProviderPayoutsPage() {
                 height: "100%"
               }}
             >
-              <div
-                style={{
-                  backgroundColor: "#FFFFFF",
-                  border: "1px solid #E2E8F0",
-                  borderRadius: "12px",
-                  padding: "20px"
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "12px" }}>
+              <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "20px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: "10px",
+                    marginBottom: "12px"
+                  }}
+                >
                   <div>
                     <h3 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>Payout Summary</h3>
                     <p style={{ fontSize: "12px", color: "#64748B", margin: "2px 0 0" }}>
@@ -2263,7 +2454,17 @@ export default function ProviderPayoutsPage() {
                   padding: "16px 18px"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "13px", fontWeight: 700, color: "#0F172A", marginBottom: "6px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    color: "#0F172A",
+                    marginBottom: "6px"
+                  }}
+                >
                   <LockOutlineIcon color="#EA580C" size={13} />
                   <span>Protected payout workflow</span>
                 </div>
@@ -2424,16 +2625,17 @@ export default function ProviderPayoutsPage() {
             </div>
           </div>
 
-          <div
-            style={{
-              backgroundColor: "#FFFFFF",
-              border: "1px solid #E2E8F0",
-              borderRadius: "12px",
-              padding: "16px",
-              marginBottom: "18px"
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "12px" }}>
+          <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "16px", marginBottom: "18px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+                marginBottom: "12px"
+              }}
+            >
               <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: 700, color: "#0F172A" }}>
                 <FilterFunnelIcon color="#F97316" size={14} />
                 <span>Search &amp; Filter</span>
@@ -2584,16 +2786,17 @@ export default function ProviderPayoutsPage() {
             </div>
           </div>
 
-          <div
-            style={{
-              backgroundColor: "#FFFFFF",
-              border: "1px solid #E2E8F0",
-              borderRadius: "12px",
-              padding: "20px",
-              marginBottom: "16px"
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px", flexWrap: "wrap" }}>
+          <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "20px", marginBottom: "16px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "12px",
+                marginBottom: "14px",
+                flexWrap: "wrap"
+              }}
+            >
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>All Payouts</h2>
@@ -2644,12 +2847,8 @@ export default function ProviderPayoutsPage() {
                       const rowLast4 = row.destination_ref ? String(row.destination_ref).slice(-4) : "";
                       return (
                         <tr key={row._id || row.payout_reference} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                          <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>
-                            {row.payout_reference}
-                          </td>
-                          <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>
-                            {formatDate(row.created_at)}
-                          </td>
+                          <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>{row.payout_reference}</td>
+                          <td style={{ padding: "13px 8px", color: "#64748B", fontSize: "12px" }}>{formatDate(row.created_at)}</td>
                           <td style={{ padding: "13px 8px", fontWeight: 700, color: "#0F172A" }}>
                             {formatCurrency(row.payout_amount, row.currency || currencyCode)}
                           </td>
@@ -2779,20 +2978,9 @@ export default function ProviderPayoutsPage() {
             }}
           >
             <div style={{ display: "flex", alignItems: "flex-start", gap: "10px" }}>
-              <span
-                style={{
-                  color: "#EA580C",
-                  fontWeight: 700,
-                  fontSize: "14px",
-                  lineHeight: 1.3
-                }}
-              >
-                ⓘ
-              </span>
+              <span style={{ color: "#EA580C", fontWeight: 700, fontSize: "14px", lineHeight: 1.3 }}>ⓘ</span>
               <div>
-                <div style={{ fontSize: "12px", fontWeight: 700, color: "#0F172A" }}>
-                  Payout record status
-                </div>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "#0F172A" }}>Payout record status</div>
                 <div style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>
                   Payout records reflect their latest verified status. Transactions requiring review remain unresolved until their outcome is confirmed.
                 </div>
@@ -2805,9 +2993,20 @@ export default function ProviderPayoutsPage() {
 
       {activeView === "details" && (
         <div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+              marginBottom: "14px",
+              flexWrap: "wrap"
+            }}
+          >
             <div>
-              <h1 style={{ fontSize: "26px", fontWeight: 700, margin: 0, lineHeight: 1.15, color: "#0F172A" }}>Payout Details</h1>
+              <h1 style={{ fontSize: "26px", fontWeight: 700, margin: 0, lineHeight: 1.15, color: "#0F172A" }}>
+                Payout Details
+              </h1>
               <p style={{ fontSize: "14px", color: "#64748B", margin: "2px 0 0" }}>
                 View your payout transaction and processing information.
               </p>
@@ -2836,38 +3035,64 @@ export default function ProviderPayoutsPage() {
               Loading payout details...
             </div>
           ) : !detailPayout ? (
-            <div role={detailError ? "alert" : undefined} style={{ backgroundColor: "#FFFFFF", padding: "24px", borderRadius: "12px", border: "1px solid #E2E8F0", color: "#64748B" }}>
+            <div
+              role={detailError ? "alert" : undefined}
+              style={{ backgroundColor: "#FFFFFF", padding: "24px", borderRadius: "12px", border: "1px solid #E2E8F0", color: "#64748B" }}
+            >
               {detailError || "No payout details found."}
             </div>
           ) : (
             <>
               {detailPayout.payout_status === "Rejected" && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-                  <p className="font-semibold">Rejection reason</p>
-                  <p className="mt-1 break-words whitespace-pre-wrap">{detailPayout.failure_reason || "No reason on file."}</p>
+                <div
+                  style={{
+                    backgroundColor: "#FEF2F2",
+                    border: "1px solid #FECACA",
+                    borderRadius: "10px",
+                    padding: "14px 16px",
+                    marginBottom: "16px",
+                    color: "#991B1B",
+                    fontSize: "13px"
+                  }}
+                >
+                  <div style={{ fontWeight: 700 }}>Rejection reason</div>
+                  <div style={{ marginTop: "4px", wordBreak: "break-word", whiteSpace: "pre-wrap" }}>
+                    {detailPayout.failure_reason || "No reason on file."}
+                  </div>
                 </div>
               )}
+
               <div
                 style={{
                   backgroundColor: "#FFFFFF",
                   border: "1px solid #E2E8F0",
                   borderLeft: "4px solid #F97316",
                   borderRadius: "12px",
-                  padding: "20px",
+                  padding: "20px 22px",
                   marginBottom: "18px",
                   display: "grid",
-                  gridTemplateColumns: "1.25fr 1px 1.25fr 1px 1fr",
-                  gap: "18px",
+                  gridTemplateColumns: "minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr)",
+                  gap: "20px",
                   alignItems: "center"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "12px",
+                    minWidth: 0,
+                    paddingRight: "16px",
+                    borderRight: "1px solid #F1F5F9"
+                  }}
+                >
                   <div
                     style={{
-                      width: "36px",
-                      height: "36px",
-                      borderRadius: "8px",
+                      width: "38px",
+                      height: "38px",
+                      borderRadius: "10px",
                       backgroundColor: "#FFF7ED",
+                      border: "1px solid #FFEDD5",
                       color: "#EA580C",
                       display: "flex",
                       alignItems: "center",
@@ -2877,11 +3102,11 @@ export default function ProviderPayoutsPage() {
                   >
                     <ReceiptOutlineIcon color="#EA580C" size={16} />
                   </div>
-                  <div>
-                    <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748B", letterSpacing: "0.05em" }}>
                       PAYOUT REFERENCE
                     </div>
-                    <div style={{ fontSize: "20px", fontWeight: 700, marginTop: "2px", color: "#0F172A" }}>
+                    <div style={{ fontSize: "20px", fontWeight: 700, marginTop: "3px", color: "#0F172A", wordBreak: "break-word" }}>
                       {detailPayout.payout_reference || "—"}
                     </div>
                     <div
@@ -2890,6 +3115,7 @@ export default function ProviderPayoutsPage() {
                         alignItems: "center",
                         gap: "5px",
                         backgroundColor: "#FFF7ED",
+                        border: "1px solid #FFEDD5",
                         color: "#EA580C",
                         borderRadius: "6px",
                         padding: "3px 8px",
@@ -2904,21 +3130,20 @@ export default function ProviderPayoutsPage() {
                   </div>
                 </div>
 
-                <div style={{ width: "1px", alignSelf: "stretch", minHeight: "76px", backgroundColor: "#F1F5F9" }} />
-
-                <div>
-                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em" }}>
+                <div style={{ minWidth: 0, paddingRight: "16px", borderRight: "1px solid #F1F5F9" }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748B", letterSpacing: "0.05em" }}>
                     PAYOUT AMOUNT
                   </div>
                   <div style={{ fontSize: "26px", fontWeight: 700, marginTop: "4px", color: "#0F172A" }}>
                     {formatCurrency(detailPayout.payout_amount, detailPayout.currency || currencyCode)}
                   </div>
+                  <div style={{ fontSize: "11px", color: "#64748B", marginTop: "4px" }}>
+                    Verified payout request amount
+                  </div>
                 </div>
 
-                <div style={{ width: "1px", alignSelf: "stretch", minHeight: "76px", backgroundColor: "#F1F5F9" }} />
-
-                <div>
-                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748B", letterSpacing: "0.04em", marginBottom: "6px" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748B", letterSpacing: "0.05em", marginBottom: "6px" }}>
                     CURRENT VERIFIED STATUS
                   </div>
                   <StatusPill status={detailPayout.payout_status} />
@@ -2937,14 +3162,23 @@ export default function ProviderPayoutsPage() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "minmax(0, 1.45fr) minmax(290px, 1fr)",
+                  gridTemplateColumns: "minmax(0, 1.4fr) minmax(320px, 1fr)",
                   gap: "18px",
                   alignItems: "stretch"
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "18px", height: "100%" }}>
-                  <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "20px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "18px", minWidth: 0, height: "100%" }}>
+                  <div style={{ backgroundColor: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "12px", padding: "20px 22px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: "16px",
+                        paddingBottom: "12px",
+                        borderBottom: "1px solid #F1F5F9"
+                      }}
+                    >
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <DocumentTextIcon color="#EA580C" size={16} />
                         <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>
@@ -2956,92 +3190,102 @@ export default function ProviderPayoutsPage() {
                           fontSize: "10px",
                           fontWeight: 700,
                           color: "#94A3B8",
-                          letterSpacing: "0.04em"
+                          letterSpacing: "0.05em",
+                          backgroundColor: "#F8FAFC",
+                          border: "1px solid #E2E8F0",
+                          borderRadius: "6px",
+                          padding: "2px 8px"
                         }}
                       >
                         READ-ONLY
                       </span>
                     </div>
 
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: "14px 20px",
-                        fontSize: "13px"
-                      }}
-                    >
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "14px 24px", fontSize: "13px" }}>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PAYOUT ID</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>{detailPayout.payout_reference || "—"}</strong>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>PAYOUT ID</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
+                          {detailPayout.payout_reference || "—"}
+                        </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PROVIDER</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>PROVIDER</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
                           {detailPayout.provider_name || "Service Provider"}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>CREATED DATE</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>{formatDate(detailPayout.created_at)}</strong>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>CREATED DATE</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
+                          {formatDate(detailPayout.created_at)}
+                        </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>INITIATED DATE</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>INITIATED DATE</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
                           {detailPayout.initiated_at ? formatDate(detailPayout.initiated_at) : formatDate(detailPayout.created_at)}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>COMPLETED DATE</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>COMPLETED DATE</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
                           {detailPayout.completed_at ? formatDate(detailPayout.completed_at) : "Pending"}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PAYOUT AMOUNT</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>PAYOUT AMOUNT</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
                           {formatCurrency(detailPayout.payout_amount, detailPayout.currency || currencyCode)}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>CURRENCY</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>CURRENCY</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
                           {detailPayout.currency || currencyCode}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>CURRENT STATUS</div>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>CURRENT STATUS</div>
                         <strong
                           style={{
-                            marginTop: "3px",
+                            marginTop: "4px",
                             display: "block",
-                            color: detailPayout.payout_status === "Successful" ? "#16A34A" : "#EA580C"
+                            color:
+                              detailPayout.payout_status === "Successful"
+                                ? "#16A34A"
+                                : detailPayout.payout_status === "Failed" || detailPayout.payout_status === "Rejected"
+                                ? "#DC2626"
+                                : "#EA580C"
                           }}
                         >
                           {detailPayout.payout_status}
                         </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>PAYOUT METHOD</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>{detailPayout.payout_method || "—"}</strong>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>PAYOUT METHOD</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
+                          {detailPayout.payout_method || "—"}
+                        </strong>
                       </div>
                       <div style={{ borderBottom: "1px solid #F1F5F9", paddingBottom: "10px" }}>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>DESTINATION REFERENCE</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>DESTINATION REFERENCE</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
                           {detailPayout.destination_ref
                             ? `Account •••• ${String(detailPayout.destination_ref).slice(-4)}`
                             : "—"}
                         </strong>
                       </div>
-                      <div>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>EXTERNAL TRANSACTION REFERENCE</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>
+                      <div style={{ paddingTop: "2px" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>EXTERNAL TRANSACTION REFERENCE</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A", wordBreak: "break-word" }}>
                           {detailPayout.external_txn_ref || "—"}
                         </strong>
                       </div>
-                      <div>
-                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700 }}>RECORD VISIBILITY</div>
-                        <strong style={{ marginTop: "3px", display: "block" }}>Provider account only</strong>
+                      <div style={{ paddingTop: "2px" }}>
+                        <div style={{ color: "#94A3B8", fontSize: "10px", fontWeight: 700, letterSpacing: "0.04em" }}>RECORD VISIBILITY</div>
+                        <strong style={{ marginTop: "4px", display: "block", color: "#0F172A" }}>
+                          Provider account only
+                        </strong>
                       </div>
                     </div>
                   </div>
@@ -3051,7 +3295,7 @@ export default function ProviderPayoutsPage() {
                       backgroundColor: "#FFFFFF",
                       border: "1px solid #E2E8F0",
                       borderRadius: "12px",
-                      padding: "20px",
+                      padding: "20px 22px",
                       flex: 1,
                       display: "flex",
                       flexDirection: "column",
@@ -3059,12 +3303,19 @@ export default function ProviderPayoutsPage() {
                     }}
                   >
                     <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: "12px",
+                          flexWrap: "wrap",
+                          gap: "8px"
+                        }}
+                      >
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                           <LayersStackIcon color="#EA580C" size={16} />
-                          <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>
-                            Related Earnings
-                          </h2>
+                          <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>Related Earnings</h2>
                         </div>
                         <button
                           type="button"
@@ -3089,37 +3340,56 @@ export default function ProviderPayoutsPage() {
                       <div style={{ overflowX: "auto" }}>
                         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
                           <thead>
-                            <tr style={{ backgroundColor: "#FFFBF5", color: "#64748B", textAlign: "left", fontSize: "10px" }}>
-                              <th style={{ padding: "9px 10px" }}>EARNINGS REFERENCE</th>
-                              <th style={{ padding: "9px 10px" }}>RELATED BOOKING</th>
-                              <th style={{ padding: "9px 10px" }}>ELIGIBLE AMOUNT</th>
-                              <th style={{ padding: "9px 10px", textAlign: "right" }}>ALLOCATION</th>
+                            <tr
+                              style={{
+                                backgroundColor: "#FFFBF5",
+                                color: "#64748B",
+                                textAlign: "left",
+                                fontSize: "10px",
+                                letterSpacing: "0.04em"
+                              }}
+                            >
+                              <th style={{ padding: "10px 10px" }}>EARNINGS REFERENCE</th>
+                              <th style={{ padding: "10px 10px" }}>RELATED BOOKING</th>
+                              <th style={{ padding: "10px 10px" }}>ELIGIBLE AMOUNT</th>
+                              <th style={{ padding: "10px 10px", textAlign: "right" }}>ALLOCATION</th>
                             </tr>
                           </thead>
                           <tbody>
                             {detailEarnings.length > 0 ? (
                               detailEarnings.map((er, idx) => (
                                 <tr key={er._id || idx} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                                  <td style={{ padding: "11px 10px", fontWeight: 700 }}>
-                                    {er.earningsRef || er.earnings_reference || "—"}
+                                  <td style={{ padding: "12px 10px", fontWeight: 700, color: "#0F172A" }}>
+                                    {er.earningsRef ||
+                                    er.earnings_reference ||
+                                    er.earningsRefCode ||
+                                    er.earnings_ref ||
+                                    er.reference ||
+                                    er.earningId?.earnings_reference ||
+                                    (er._id ? `ERN-${String(er._id).slice(-6).toUpperCase()}` : "—")}
                                   </td>
-                                  <td style={{ padding: "11px 10px", color: "#64748B", fontSize: "12px" }}>
+                                  <td style={{ padding: "12px 10px", color: "#64748B", fontSize: "12px" }}>
                                     {er.bookingRef || er.booking_reference || String(er.booking_id || "—")}
                                   </td>
-                                  <td style={{ padding: "11px 10px", fontWeight: 700 }}>
+                                  <td style={{ padding: "12px 10px", fontWeight: 700, color: "#0F172A" }}>
                                     {formatCurrency(er.earnings_amount, er.currency || currencyCode)}
                                   </td>
-                                  <td style={{ padding: "11px 10px", textAlign: "right", color: "#16A34A", fontSize: "12px", fontWeight: 600 }}>
-                                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                                      <span>✓</span>
-                                      <span>Included</span>
-                                    </span>
+                                  <td
+                                    style={{
+                                      padding: "12px 10px",
+                                      textAlign: "right",
+                                      color: "#16A34A",
+                                      fontSize: "12px",
+                                      fontWeight: 600
+                                    }}
+                                  >
+                                    ✓ Included
                                   </td>
                                 </tr>
                               ))
                             ) : (
                               <tr>
-                                <td colSpan={4} style={{ padding: "16px 10px", textAlign: "center", color: "#94A3B8", fontSize: "12px" }}>
+                                <td colSpan={4} style={{ padding: "18px 10px", textAlign: "center", color: "#94A3B8", fontSize: "12px" }}>
                                   No related earnings records found.
                                 </td>
                               </tr>
@@ -3134,41 +3404,36 @@ export default function ProviderPayoutsPage() {
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
-                        paddingTop: "12px",
-                        marginTop: "10px",
+                        paddingTop: "14px",
+                        marginTop: "12px",
                         borderTop: "1px solid #F1F5F9",
                         fontSize: "12px"
                       }}
                     >
-                      <span style={{ color: "#94A3B8", fontWeight: 700, fontSize: "10px" }}>TOTAL ALLOCATED</span>
-                      <strong style={{ fontSize: "14px", color: "#0F172A" }}>
+                      <span style={{ color: "#94A3B8", fontWeight: 700, fontSize: "10px", letterSpacing: "0.05em" }}>
+                        TOTAL ALLOCATED
+                      </span>
+                      <strong style={{ fontSize: "15px", color: "#0F172A" }}>
                         {formatCurrency(totalAllocatedAmount, detailPayout.currency || currencyCode)}
                       </strong>
                     </div>
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between",
-                    gap: "18px",
-                    height: "100%"
-                  }}
-                >
+                <div style={{ display: "flex", flexDirection: "column", gap: "18px", minWidth: 0, height: "100%" }}>
                   <div
                     style={{
                       backgroundColor: "#FFFFFF",
                       border: "1px solid #E2E8F0",
                       borderRadius: "12px",
-                      padding: "20px",
+                      padding: "20px 22px",
                       flex: 1,
                       display: "flex",
-                      flexDirection: "column"
+                      flexDirection: "column",
+                      justifyContent: "space-between"
                     }}
                   >
-                    <div>
+                    <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <PulseActivityIcon color="#EA580C" size={16} />
                         <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0, color: "#0F172A" }}>
@@ -3177,97 +3442,127 @@ export default function ProviderPayoutsPage() {
                       </div>
                       <p
                         style={{
-                          fontSize: "11.5px",
+                          fontSize: "12px",
                           color: "#64748B",
-                          margin: "3px 0 18px",
+                          margin: "4px 0 20px",
                           paddingBottom: "12px",
                           borderBottom: "1px solid #F1F5F9"
                         }}
                       >
-                        Verified event sequence
+                        Illustrative verified event sequence
                       </p>
-                    </div>
 
-                    <div
-                      style={{
-                        position: "relative",
-                        flex: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "22px",
-                        padding: "4px 0"
-                      }}
-                    >
-                      {timelineItems.map((item, i) => {
-                        const ringColor = item.color || (item.completed ? "#16A34A" : "#F97316");
-                        const isSuccessStep = ringColor === "#16A34A";
+                      <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                        {timelineItems.map((item, i) => {
+                          const isLast = i === timelineItems.length - 1;
+                          const isSuccessStep =
+                            isLast &&
+                            (item.color === "#16A34A" ||
+                              String(item.step || "").toLowerCase().includes("successful"));
+                          const isErrorStep =
+                            isLast &&
+                            (item.color === "#DC2626" ||
+                              String(item.step || "").toLowerCase().includes("failed") ||
+                              String(item.step || "").toLowerCase().includes("rejected"));
+                          const ringColor = isSuccessStep
+                            ? "#16A34A"
+                            : isErrorStep
+                            ? "#DC2626"
+                            : "#F97316";
 
-                        return (
-                          <div
-                            key={i}
-                            style={{
-                              position: "relative",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "flex-start",
-                              gap: "12px"
-                            }}
-                          >
-                            {i < timelineItems.length - 1 && (
-                              <span
+                          return (
+                            <div
+                              key={i}
+                              style={{
+                                display: "flex",
+                                alignItems: "stretch",
+                                gap: "14px",
+                                flex: isLast ? "0 0 auto" : 1
+                              }}
+                            >
+                              <div
                                 style={{
-                                  position: "absolute",
-                                  left: "12.5px",
-                                  top: "27px",
-                                  width: "1.5px",
-                                  height: "calc(100% + 22px)",
-                                  backgroundColor: "#E2E8F0"
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  alignItems: "center",
+                                  width: "24px",
+                                  flexShrink: 0
                                 }}
-                              />
-                            )}
+                              >
+                                <TimelineRingCheck
+                                  color={ringColor}
+                                  completed={true}
+                                  state="completed"
+                                />
+                                {!isLast && (
+                                  <div
+                                    style={{
+                                      width: "1.5px",
+                                      flex: 1,
+                                      minHeight: "34px",
+                                      backgroundColor: "#E2E8F0",
+                                      margin: "2px 0"
+                                    }}
+                                  />
+                                )}
+                              </div>
 
-                            <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", flex: 1, minWidth: 0 }}>
-                              <TimelineRingCheck color={ringColor} completed={Boolean(item.completed)} />
-                              <div style={{ minWidth: 0 }}>
+                              <div
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  paddingBottom: isLast ? "2px" : "20px",
+                                  paddingTop: "1px"
+                                }}
+                              >
                                 <div
                                   style={{
-                                    fontSize: "13px",
-                                    fontWeight: 700,
-                                    color: isSuccessStep ? "#16A34A" : "#0F172A",
-                                    lineHeight: 1.35
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    alignItems: "baseline",
+                                    gap: "12px"
                                   }}
                                 >
-                                  {item.step}
+                                  <div
+                                    style={{
+                                      fontSize: "13.5px",
+                                      fontWeight: 700,
+                                      color: isSuccessStep
+                                        ? "#16A34A"
+                                        : isErrorStep
+                                        ? "#DC2626"
+                                        : "#0F172A"
+                                    }}
+                                  >
+                                    {item.step}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: "11.5px",
+                                      fontWeight: 500,
+                                      color: "#94A3B8",
+                                      whiteSpace: "nowrap",
+                                      flexShrink: 0
+                                    }}
+                                  >
+                                    {item.timestamp ? formatDate(item.timestamp) : "—"}
+                                  </div>
                                 </div>
                                 <div
                                   style={{
-                                    fontSize: "11.5px",
+                                    fontSize: "12px",
                                     color: "#64748B",
-                                    lineHeight: 1.45,
-                                    marginTop: "2px",
-                                    maxWidth: "220px"
+                                    marginTop: "3px",
+                                    lineHeight: 1.45
                                   }}
                                 >
                                   {item.description}
                                 </div>
                               </div>
                             </div>
-
-                            <div
-                              style={{
-                                fontSize: "11.5px",
-                                color: "#64748B",
-                                whiteSpace: "nowrap",
-                                paddingTop: "1px",
-                                flexShrink: 0
-                              }}
-                            >
-                              {item.timestamp ? formatDate(item.timestamp) : "—"}
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div
@@ -3275,10 +3570,10 @@ export default function ProviderPayoutsPage() {
                         backgroundColor: "#FFF7ED",
                         border: "1px solid #FFEDD5",
                         borderRadius: "8px",
-                        padding: "10px 12px",
+                        padding: "11px 12px",
                         fontSize: "11.5px",
                         color: "#EA580C",
-                        marginTop: "22px",
+                        marginTop: "20px",
                         display: "flex",
                         alignItems: "center",
                         gap: "8px"
@@ -3292,36 +3587,28 @@ export default function ProviderPayoutsPage() {
                   <div
                     style={{
                       backgroundColor: "#FFFFFF",
-                      border: "1px solid #E2E8F0",
+                      border: `1px solid ${
+                        detailPayout.payout_status === "Successful"
+                          ? "#BBF7D0"
+                          : detailPayout.payout_status === "Failed" || detailPayout.payout_status === "Rejected"
+                          ? "#FECACA"
+                          : "#FED7AA"
+                      }`,
                       borderRadius: "12px",
-                      padding: "20px",
+                      padding: "18px 20px",
                       display: "flex",
                       alignItems: "center",
                       gap: "12px"
                     }}
                   >
-                    <span
-                      style={{
-                        width: "36px",
-                        height: "36px",
-                        borderRadius: "10px",
-                        backgroundColor: "#FFF7ED",
-                        color: "#16A34A",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0
-                      }}
-                    >
-                      <VerifiedCircleCheckBadge color="#16A34A" size={18} />
-                    </span>
+                    <DetailStatusBadgeIcon status={detailPayout.payout_status} />
                     <div>
-                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0F172A", lineHeight: 1.35 }}>
+                      <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#0F172A" }}>
                         {detailPayout.payout_status === "Successful"
                           ? "Verified successful result"
                           : `Current status: ${detailPayout.payout_status}`}
                       </div>
-                      <div style={{ fontSize: "11.5px", color: "#64748B", marginTop: "2px", lineHeight: 1.45 }}>
+                      <div style={{ fontSize: "12px", color: "#64748B", marginTop: "2px", lineHeight: 1.4 }}>
                         {detailPayout.payout_status === "Successful"
                           ? "This payout has a verified successful processing result."
                           : "Latest status recorded from payout processing."}
@@ -3361,9 +3648,7 @@ export default function ProviderPayoutsPage() {
                   marginTop: "16px"
                 }}
               >
-                <div style={{ fontSize: "11px", color: "#94A3B8" }}>
-                  Financial details masked for privacy
-                </div>
+                <div style={{ fontSize: "11px", color: "#94A3B8" }}>Financial details masked for privacy</div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                   <button
